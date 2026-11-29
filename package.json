@@ -10,6 +10,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "ios:qa": "expo run:ios --configuration Release --no-bundler",
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
