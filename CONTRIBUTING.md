@@ -30,6 +30,24 @@ npm run ios        # build & run the example on iOS
 The example app bundles the library from `src/` via Metro `watchFolders`, so Fast Refresh
 picks up library edits without a separate build step.
 
+### Repeatable iOS gesture QA
+
+For a recorded run, build the example with its JavaScript and assets embedded. Set
+`SIMULATOR_UDID` to the intended simulator's identifier from `xcrun simctl list devices available`.
+
+```bash
+npm run ios:qa -- --device "$SIMULATOR_UDID"
+```
+
+This installs and launches a Release build. It can cold-launch and run gestures with
+Metro stopped. Rerun the command after source changes to test the new bundle.
+
+To investigate React Native warnings, reinstall the Debug build with
+`npm run ios -- --device "$SIMULATOR_UDID"`. If the simulator shows “Open debugger
+to view warnings,” open the React Native DevTools console for the underlying
+message. “Disconnected from Metro” means Fast Refresh lost its connection.
+Restart Metro if needed and reload the app to reconnect.
+
 ## Development workflow
 
 ```bash
