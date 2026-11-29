@@ -256,7 +256,10 @@ export function applyLiveChartSeriesEngineFrame(
   state.displayMax = sv.displayMax.value;
   state.fittedMin = sv.fittedMinSV?.value ?? state.fittedMin;
   state.fittedMax = sv.fittedMaxSV?.value ?? state.fittedMax;
-  state.displayWindow = sv.displayWindow.value;
+  // A pinch supplies the exact width for its focal edge. Apply both on this
+  // frame so drawing and paging always read a complete viewport.
+  const requestedWindow = sv.viewWindowSV?.value;
+  state.displayWindow = requestedWindow ?? sv.displayWindow.value;
   state.timestamp = sv.timestamp.value;
   state.liveEdge = sv.liveEdgeSV?.value ?? 0;
   state.displayValues = displayValues;
@@ -305,7 +308,7 @@ export function applyLiveChartSeriesEngineFrame(
   input.allowFutureViewEnd = sv.allowFutureViewEndSV?.value ?? false;
   input.returnT = sv.returnTSV?.value;
   input.returnFrom = sv.returnFromSV?.value;
-  input.viewWindow = sv.viewWindowSV?.value;
+  input.viewWindow = requestedWindow;
   tickLiveChartSeriesEngineFrame(state, input);
   sv.displayMin.value = state.displayMin;
   sv.displayMax.value = state.displayMax;

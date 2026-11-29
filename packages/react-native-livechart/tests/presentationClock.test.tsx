@@ -1,5 +1,6 @@
-import { renderHook } from "@testing-library/react-native";
-import { Skia } from "@shopify/react-native-skia";
+import { render, renderHook } from "@testing-library/react-native";
+import { matchFont, Skia } from "@shopify/react-native-skia";
+import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useLiveChartSeriesEngine } from "../src/core/useLiveChartSeriesEngine";
 import { useMultiSeriesLinePaths } from "../src/hooks/useMultiSeriesLinePaths";
@@ -9,8 +10,13 @@ import { useVisibleRange } from "../src/hooks/useVisibleRange";
 import { usePanScroll } from "../src/hooks/usePanScroll";
 import { usePinchZoom } from "../src/hooks/usePinchZoom";
 import { MAX_MULTI_SERIES } from "../src/constants";
-import type { SeriesConfig } from "../src/types";
+import { MarkerOverlay } from "../src/components/MarkerOverlay";
+import { resolveMarkerCluster } from "../src/core/resolveConfig";
+import { resolveTheme } from "../src/theme";
+import type { Marker, SeriesConfig } from "../src/types";
+import { getAllByHostType } from "./rntl14";
 let mockRangeMapper: () => void;
+let mockRunLastReaction: () => void;
 jest.mock("react-native-worklets", () => ({
   ...jest.requireActual("react-native-worklets"),
   scheduleOnUI: (fn: () => void) => fn(),
@@ -54,7 +60,12 @@ jest.mock("react-native-reanimated", () => {
       prepare: () => unknown,
       react: (next: unknown, prev: unknown) => void,
     ) => {
-      // Reactions are not needed for this deterministic frame driver.
+      let previous: unknown = null;
+      mockRunLastReaction = () => {
+        const next = prepare();
+        react(next, previous);
+        previous = next;
+      };
     },
     startMapper: (fn: () => void) => { mockRangeMapper = fn; return 1; },
     stopMapper: jest.fn(),
@@ -283,4 +294,69 @@ it("hands pan and pinch the ordinary viewport while the horizon is fully reveale
   frame();
   expect(engine.displayWindow.get()).toBe(15);
   expect(engine.timestamp.get()).toBe(992.5);
+});
+
+it("pages from the committed viewport when a pinch closes the horizon", async () => {
+  const report = jest.fn();
+  const load = jest.fn(() => report.mock.lastCall?.[0]);
+  const { result } = await renderHook(() => {
+    const engine = useLiveChartSeriesEngine({
+      series: useSharedValue<SeriesConfig[]>([{ id: "a", value: 1, data: [{ time: 915, value: 1 }] }]),
+      nowOverride: 1000, timeWindow: 30, smoothing: 0.08,
+      timeHorizon: { at: 1100, progress: useSharedValue(1) },
+    });
+    const minTime = useSharedValue(915);
+    const pinch = usePinchZoom({ engine, minTime, padding, enabled: true, timeWindow: 30 });
+    useVisibleRange({ engine, minTime, onVisibleRangeChange: report, onReachStart: load });
+    return { engine, pinch: pinch.handlers };
+  });
+  const { engine, pinch } = result.current;
+  engine.canvasWidth.set(200);
+  engine.canvasHeight.set(100);
+  const frame = () => mockFrame({ timeSincePreviousFrame: 16.67 });
+  frame();
+  mockRunLastReaction();
+  (pinch.onStart as () => void)();
+  const zoom = pinch.onChange as (e: { scale: number; focalX: number; numberOfPointers: number }) => void;
+  zoom({ scale: 0.5, focalX: 100, numberOfPointers: 2 });
+  // Gesture-event mappers can run before the next engine tick.
+  mockRunLastReaction();
+  expect(load).not.toHaveBeenCalled();
+  expect([engine.timestamp.get(), engine.displayWindow.get()]).toEqual([1100, 130]);
+  frame();
+  mockRunLastReaction();
+  mockRunLastReaction();
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(load).toHaveReturnedWith({ startSec: 940, endSec: 1000, following: true });
+});
+
+it.each(["graduation", "clawback"] as const)("updates a mounted %s connector when its anchor changes", async kind => {
+  const marker: Marker = { id: "event", kind, seriesId: "a", time: 1050 };
+  const { result } = await renderHook(() => ({
+    markers: useSharedValue<Marker[]>([marker]),
+    engine: useLiveChartSeriesEngine({
+      series: useSharedValue<SeriesConfig[]>([{ id: "a", value: 10, data: [{ time: 990, value: 10 }] }]),
+      nowOverride: 1000, timeWindow: 30, smoothing: 1,
+      timeHorizon: { at: 1100, progress: useSharedValue(1) },
+    }),
+  }));
+  const { markers, engine } = result.current;
+  engine.canvasWidth.set(200);
+  engine.canvasHeight.set(100);
+  mockFrame({ timeSincePreviousFrame: 16.67 });
+  const screen = await render(<MarkerOverlay markers={markers} engine={engine} series={engine.series}
+    padding={padding} palette={resolveTheme("#36f", "dark")} font={matchFont({})}
+    cluster={resolveMarkerCluster("anchored")} />);
+  const glyph = getAllByHostType(screen, View).find(view => view.props.path);
+  const opacity = glyph!.parent!.props.opacity;
+  expect(opacity.get()).toBe(0);
+  const other: Marker = { id: "other", kind: "trade", time: 990, value: 10 };
+  markers.set([other, { ...marker, value: 10 }]);
+  expect(opacity.get()).toBe(1);
+  markers.set([other, marker]);
+  expect(opacity.get()).toBe(0);
+  markers.set([{ ...marker, time: 995 }, other]);
+  expect(opacity.get()).toBe(1);
+  markers.set([other]);
+  expect(opacity.get()).toBe(0);
 });

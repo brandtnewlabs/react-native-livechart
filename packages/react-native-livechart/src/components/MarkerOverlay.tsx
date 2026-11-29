@@ -129,6 +129,7 @@ function pushGroupCountBadge(
  */
 function ConnectorGlyph({
   marker,
+  markers,
   color,
   engine,
   padding,
@@ -138,6 +139,7 @@ function ConnectorGlyph({
   axisY,
 }: {
   marker: Marker;
+  markers: SharedValue<Marker[]>;
   color: string;
   engine: MarkerEngineLayout;
   padding: ChartPadding;
@@ -146,13 +148,14 @@ function ConnectorGlyph({
   lineLinear?: boolean;
   axisY: SharedValue<number>;
 }) {
-  const { kind } = marker;
-  const time = marker.time;
-  const value = marker.value;
-  const seriesId = marker.seriesId;
-
-  const layout = useDerivedValue(() =>
-    projectPoint(time, value, seriesId, {
+  const { id, kind } = marker;
+  // Snapshot identity controls the React tree. Read the current anchor on the
+  // UI thread, including same-ID edits and in-place SharedValue.modify updates.
+  const index = useDerivedValue(() => markers.get().findIndex(item => item.id === id));
+  const layout = useDerivedValue(() => {
+    const current = markers.get()[index.get()];
+    if (current?.id !== id || current.kind !== kind || !isConnectorMarker(current)) return null;
+    return projectPoint(current.time, current.value, current.seriesId, {
       canvasWidth: engine.canvasWidth.get(),
       canvasHeight: engine.canvasHeight.get(),
       padTop: padding.top,
@@ -169,17 +172,17 @@ function ConnectorGlyph({
       series: seriesSV?.get(),
       lineData: lineDataSV?.get(),
       lineLinear,
-    }),
-  );
+    });
+  });
 
-  const opacity = useDerivedValue(() => (layout.get().visible ? 1 : 0));
+  const opacity = useDerivedValue(() => (layout.get()?.visible ? 1 : 0));
 
   const glyphBuilder = usePathBuilder();
 
   const glyphPath = useDerivedValue(() => {
     const b = glyphBuilder.value;
     const l = layout.get();
-    if (l.visible) {
+    if (l?.visible) {
       const x = l.x;
       const y = l.y;
       if (kind === "graduation") {
@@ -576,6 +579,7 @@ export function MarkerOverlay(props: MarkerOverlayProps) {
         <ConnectorGlyph
           key={m.id}
           marker={m}
+          markers={props.markers}
           color={m.color ?? defaultMarkerColor(m.kind, palette)}
           engine={engine}
           padding={padding}

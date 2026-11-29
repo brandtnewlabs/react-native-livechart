@@ -862,7 +862,7 @@ describe("tickLiveChartSeriesEngineFrame", () => {
       const state = baseMulti();
       const horizon = { timeHorizonAt: 1100, timeHorizonProgress: 1 };
       tickLiveChartSeriesEngineFrame(state, input(horizon));
-      state.displayWindow = 20; // usePinchZoom writes the displayed and requested width together
+      state.displayWindow = 20; // the frame adapter seeds the tick with the pinch width
       tickLiveChartSeriesEngineFrame(state, input({ ...horizon, viewWindow: 20 }));
       expect(state.displayWindow).toBe(20);
       expect(state.timestamp).toBe(1000);
