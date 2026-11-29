@@ -429,28 +429,42 @@ describe("LiveChart", () => {
     await render(<CandleHarness scrubAction onScrubAction={jest.fn()} />);
   });
 
-  it("lets the scrub-action badge claim a touch before axis scaling", async () => {
-    const useCrosshair = crosshairHooks.useCrosshair;
-    const hitTestActionBadge = jest.fn();
-    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair")
-      .mockImplementation((...args) => ({
-        ...useCrosshair(...args),
-        hitTestActionBadge,
-      }));
-    const axis = jest.spyOn(axisScaleHooks, "useYAxisScaleGesture");
-    try {
-      await render(<CandleHarness scrubAction yAxis={{ scaleGesture: true }} />);
-      const defer = axis.mock.calls.at(-1)![0].deferHit!;
-      hitTestActionBadge.mockReturnValue(true);
-      expect(defer(307, 187)).toBe(true);
-      expect(hitTestActionBadge).toHaveBeenLastCalledWith(307, 187);
-      hitTestActionBadge.mockReturnValue(false);
-      expect(defer(358, 140)).toBe(false);
-    } finally {
-      crosshair.mockRestore();
-      axis.mockRestore();
-    }
-  });
+  it.each(["axisDrag", "holdToScrub"] as const)(
+    "defers axis scaling only where the locked badge accepts taps in %s mode",
+    async (gesture) => {
+      // Seed layout on the UI thread's behalf. Jest does not deliver the onLayout SharedValue write.
+      const canvasHeight = makeMutable(300);
+      const useEngine = engineHooks.useLiveChartEngine;
+      const engine = jest.spyOn(engineHooks, "useLiveChartEngine")
+        .mockImplementation((...args) => ({ ...useEngine(...args), canvasHeight }));
+      const useCrosshair = crosshairHooks.useCrosshair;
+      // The locked badge straddles the start of the 44-point time ruler at y=256.
+      const hitTestActionBadge = (x: number, y: number) =>
+        x >= 330 && x <= 390 && y >= 244 && y <= 262;
+      const crosshair = jest.spyOn(crosshairHooks, "useCrosshair")
+        .mockImplementation((...args) => ({ ...useCrosshair(...args), hitTestActionBadge }));
+      const axis = jest.spyOn(axisScaleHooks, "useYAxisScaleGesture");
+      try {
+        await render(
+          <CandleHarness
+            scrubAction
+            timeScroll={{ gesture }}
+            yAxis={{ scaleGesture: true }}
+            insets={{ right: 80, bottom: 28 }}
+          />,
+        );
+        const defer = axis.mock.calls.at(-1)![0].deferHit!;
+        expect(defer(358, 255)).toBe(true);
+        expect(defer(358, 256)).toBe(gesture === "holdToScrub");
+        expect(defer(358, 260)).toBe(gesture === "holdToScrub");
+        expect(defer(358, 200)).toBe(false);
+      } finally {
+        engine.mockRestore();
+        crosshair.mockRestore();
+        axis.mockRestore();
+      }
+    },
+  );
 
   it("renders volume bars below the candles", async () => {
     const screen = await render(<VolumeCandleHarness volume />);

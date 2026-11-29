@@ -1,3 +1,6 @@
+import { colord, extend } from "colord";
+import hwbPlugin from "colord/plugins/hwb";
+import namesPlugin from "colord/plugins/names";
 import { useState } from "react";
 import type {
   AreaDotsConfig,
@@ -7,7 +10,7 @@ import type {
   PulseConfig,
 } from "react-native-livechart";
 import { LiveChart } from "react-native-livechart";
-import { processColor, StyleSheet, TextInput } from "react-native";
+import { StyleSheet, TextInput } from "react-native";
 import {
   interpolateColor,
   useDerivedValue,
@@ -20,6 +23,8 @@ import { ChipRow, ControlRow, ToggleChip } from "../../demo-lib/ChipRow";
 import { ACCENT } from "../../demo-lib/shared";
 import { APP_THEME } from "../../demo-lib/theme";
 import { useSimulatedChartData } from "../../sim/useSimulatedChartData";
+
+extend([namesPlugin, hwbPlugin]);
 
 type BadgeMode = "on" | "off" | "left" | "minimal" | "noTail" | "customBg";
 
@@ -89,7 +94,10 @@ function resolveLine(
       base = { colors: ["#ff6b6b", "#6bff6b", "#6b6bff"] };
       break;
     case "custom": {
-      const valid = customColors.filter((color) => processColor(color) != null);
+      const valid = customColors.flatMap((input) => {
+        const color = colord(input);
+        return color.isValid() ? [color.toHex()] : [];
+      });
       base = valid.length < 2 ? undefined : { colors: valid };
       break;
     }
