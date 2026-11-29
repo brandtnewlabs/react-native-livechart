@@ -2222,6 +2222,13 @@ function useLiveChartController({
     shouldOmitTipBeyondData,
   );
 
+  // The locked price badge can extend into the gutter where Y-axis gestures start.
+  const { hitTestActionBadge } = crosshair;
+  const deferAxisScaleHit = useCallback((x: number, y: number): boolean => {
+    "worklet";
+    return hitTestActionBadge(x, y) || deferTapHit(x, y);
+  }, [hitTestActionBadge, deferTapHit]);
+
   // Capture only the shared value in the worklets below. Referencing
   // `crosshair.scrubActive` inside a worklet closes over the whole `crosshair`
   // object (which holds a non-serializable `gesture`), throwing
@@ -2424,7 +2431,7 @@ function useLiveChartController({
     resetButtonState,
     resetButtonCfg,
     renderResetButton,
-    deferAxisScaleHit: deferTapHit,
+    deferAxisScaleHit,
     clearCrosshair,
     // passthrough props the render needs
     style,

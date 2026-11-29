@@ -1251,6 +1251,26 @@ describe("useCrosshair (hook)", () => {
     expect(onScrubAction).not.toHaveBeenCalled();
   });
 
+  it("hit-tests both halves of the action badge only while visible and locked", async () => {
+    const engine = makeEngine();
+    const { result } = await renderHook(() =>
+      useCrosshair(
+        engine, padding, palette, formatValue, formatTime, font, true,
+        undefined, undefined, 0, undefined, undefined, resolveScrubAction(true),
+      ),
+    );
+    const { actionBadge, lockActive, hitTestActionBadge } = result.current;
+    const badge = { ...actionBadge!.get(), visible: true, x: 298, y: 178, w: 100, h: 18 };
+    actionBadge!.set(badge);
+    expect(hitTestActionBadge(307, 187)).toBe(false);
+    lockActive!.set(true);
+    expect(hitTestActionBadge(307, 187)).toBe(true);
+    expect(hitTestActionBadge(358, 187)).toBe(true);
+    expect(hitTestActionBadge(358, 140)).toBe(false);
+    actionBadge!.set({ ...badge, visible: false });
+    expect(hitTestActionBadge(358, 187)).toBe(false);
+  });
+
   it("keeps action Pan and Tap gutter-accessible while excluding the bottom band", async () => {
     const engine = makeEngine();
     await renderHook(() =>

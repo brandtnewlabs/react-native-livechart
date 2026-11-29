@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A locked `scrubAction` badge receives taps on its icon and price when it
+  overlaps the Y-axis scaling gutter.
 - `onVisibleRangeChange` on both charts now coalesces rapid viewport changes
   to one notification per second and delivers the final settled range. When a change
   triggers `onReachStart`, the chart reports that range before the paging callback.

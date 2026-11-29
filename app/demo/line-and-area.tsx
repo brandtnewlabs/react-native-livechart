@@ -7,7 +7,7 @@ import type {
   PulseConfig,
 } from "react-native-livechart";
 import { LiveChart } from "react-native-livechart";
-import { StyleSheet, TextInput } from "react-native";
+import { processColor, StyleSheet, TextInput } from "react-native";
 import {
   interpolateColor,
   useDerivedValue,
@@ -89,7 +89,7 @@ function resolveLine(
       base = { colors: ["#ff6b6b", "#6bff6b", "#6b6bff"] };
       break;
     case "custom": {
-      const valid = customColors.filter((c) => c.trim().length > 0);
+      const valid = customColors.filter((color) => processColor(color) != null);
       base = valid.length < 2 ? undefined : { colors: valid };
       break;
     }
@@ -213,6 +213,7 @@ export default function LineScreen() {
   const [customColors, setCustomColors] = useState<CustomColor[]>([
     { id: 0, value: "#ff6b6b" },
     { id: 1, value: "#6bff6b" },
+    { id: 2, value: "" },
   ]);
   const [valueLine, setValueLine] = useState(true);
   const [showValue, setShowValue] = useState(false);
@@ -369,35 +370,22 @@ export default function LineScreen() {
               key={color.id}
               style={styles.colorInput}
               value={color.value}
-              onChangeText={(t) =>
+              onChangeText={(value) =>
                 setCustomColors((prev) => {
                   const next = [...prev];
-                  next[i] = { ...next[i], value: t };
+                  next[i] = { ...prev[i], value };
+                  if (i === prev.length - 1 && value.trim()) {
+                    next.push({ id: prev.length, value: "" });
+                  }
                   return next;
                 })
               }
-              placeholder="#ff0000"
+              placeholder={i === customColors.length - 1 ? "+ add color" : "#ff0000"}
               placeholderTextColor="#666"
               autoCapitalize="none"
               autoCorrect={false}
             />
           ))}
-          <TextInput
-            style={styles.colorInput}
-            value=""
-            onChangeText={(t) =>
-              t.trim().length > 0
-                ? setCustomColors((prev) => [
-                    ...prev,
-                    { id: prev.length, value: t },
-                  ])
-                : undefined
-            }
-            placeholder="+ add color"
-            placeholderTextColor="#666"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
         </ControlRow>
       )}
       <ChipRow

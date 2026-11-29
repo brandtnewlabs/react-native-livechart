@@ -20,6 +20,7 @@ import * as panHooks from "../src/hooks/usePanScroll";
 import * as tradeStreamHooks from "../src/hooks/useTradeStream";
 import * as xAxisHooks from "../src/hooks/useXAxis";
 import * as yAxisHooks from "../src/hooks/useYAxis";
+import * as axisScaleHooks from "../src/hooks/useYAxisScaleGesture";
 import type {
   CandlePoint,
   LiveChartHandle,
@@ -426,6 +427,29 @@ describe("LiveChart", () => {
 
   it("supports scrubAction in candle mode", async () => {
     await render(<CandleHarness scrubAction onScrubAction={jest.fn()} />);
+  });
+
+  it("lets the scrub-action badge claim a touch before axis scaling", async () => {
+    const useCrosshair = crosshairHooks.useCrosshair;
+    const hitTestActionBadge = jest.fn();
+    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair")
+      .mockImplementation((...args) => ({
+        ...useCrosshair(...args),
+        hitTestActionBadge,
+      }));
+    const axis = jest.spyOn(axisScaleHooks, "useYAxisScaleGesture");
+    try {
+      await render(<CandleHarness scrubAction yAxis={{ scaleGesture: true }} />);
+      const defer = axis.mock.calls.at(-1)![0].deferHit!;
+      hitTestActionBadge.mockReturnValue(true);
+      expect(defer(307, 187)).toBe(true);
+      expect(hitTestActionBadge).toHaveBeenLastCalledWith(307, 187);
+      hitTestActionBadge.mockReturnValue(false);
+      expect(defer(358, 140)).toBe(false);
+    } finally {
+      crosshair.mockRestore();
+      axis.mockRestore();
+    }
   });
 
   it("renders volume bars below the candles", async () => {
