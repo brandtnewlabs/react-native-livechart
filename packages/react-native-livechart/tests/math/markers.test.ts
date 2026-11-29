@@ -69,6 +69,31 @@ describe("projectMarkers", () => {
     expect(out[0].y).toBeCloseTo(194);
   });
 
+  it("reveals a series marker at its presentation time and allows a future event with an explicit value", () => {
+    const opts = {
+      ...BASE, timestamp: 1100, displayWindow: 130, tipTime: 1000,
+      series: [{ id: "s", value: 40, data: [{ time: 1000, value: 40 }, { time: 1050, value: 60 }] }],
+    };
+    const markers: Marker[] = [
+      { id: "sample", time: 1050, kind: "trade", seriesId: "s" },
+      { id: "event", time: 1050, kind: "boost", seriesId: "s", value: 20 },
+    ];
+    const out: ProjectedMarker[] = [];
+    // Advance and then rewind the presentation clock while reusing the hit-test buffer.
+    for (const tipTime of [1000, 1050, 1000]) {
+      const viewport = { ...opts, tipTime };
+      projectMarkers(markers, out, viewport);
+      const glyph = projectPoint(1050, undefined, "s", viewport);
+      expect(out[0].visible).toBe(tipTime === 1050);
+      expect(glyph.visible).toBe(out[0].visible);
+      expect(out[1].visible).toBe(true);
+      const x = out[1].x;
+      const sampleY = BASE.padTop + 0.4 * (BASE.canvasHeight - BASE.padTop - BASE.padBottom);
+      expect(nearestMarkerIndex(out, x, sampleY, 5)).toBe(tipTime === 1050 ? 0 : -1);
+      expect(nearestMarkerIndex(out, x, out[1].y, 5)).toBe(1);
+    }
+  });
+
   it("anchors a value-less marker to the single-series line via lineData", () => {
     const lineData = [
       { time: 980, value: 20 },

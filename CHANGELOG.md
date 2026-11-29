@@ -36,7 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   triggers `onReachStart`, the chart reports that range before the paging callback.
 - During a multi-series time horizon reveal, historical reference lines and their
   values follow the presented data head. Pinned tooltip pills track the series
-  endpoints throughout release.
+  endpoints throughout release. Historical paging uses the ordinary window width.
+  Series-anchored markers become visible and selectable when the data head reaches
+  their timestamp. Markers with an explicit value can appear in the future viewport.
 
 ## [4.31.1] — 2026-11-19
 

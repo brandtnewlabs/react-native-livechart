@@ -104,6 +104,7 @@ export function useMarkers(
         padLeft: padding.left,
         padRight: padding.right,
         timestamp: engine.timestamp.get(),
+        tipTime: engine.tipTime?.get(),
         displayWindow: engine.displayWindow.get(),
         displayMin: engine.displayMin.get(),
         displayMax: engine.displayMax.get(),
@@ -124,7 +125,7 @@ export function useMarkers(
     () => {
       if (!autoSleep || !autostart) return null;
       return [active, markers.get(), engine.canvasWidth.get(), engine.canvasHeight.get(),
-        engine.timestamp.get(), engine.displayWindow.get(), engine.displayMin.get(),
+        engine.timestamp.get(), engine.tipTime?.get(), engine.displayWindow.get(), engine.displayMin.get(),
         engine.displayMax.get(), seriesSV?.get(), lineData?.get(), isFrameLoopActive?.get()];
     },
     (inputs) => {

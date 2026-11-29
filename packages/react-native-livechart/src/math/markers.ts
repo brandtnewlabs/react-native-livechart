@@ -33,6 +33,8 @@ export interface ProjectMarkersOpts {
   displayWindow: number;
   displayMin: number;
   displayMax: number;
+  /** Last time with a presented series anchor; the viewport may extend beyond it. */
+  tipTime?: number;
   /** Multi-series data, used to anchor markers by `seriesId`. */
   series?: SeriesConfig[];
   /** Single-series line data; anchors markers that omit `value` (and `seriesId`). */
@@ -62,6 +64,17 @@ const CULL_MARGIN = 24;
  * rounding of a marker exactly on an edge.
  */
 const EDGE_SLOP = 0.5;
+
+/** Absolute-value events can appear ahead of a series tip. */
+export function isFutureSeriesMarker(
+  time: number,
+  value: number | undefined,
+  seriesId: string | undefined,
+  tipTime: number | undefined,
+): boolean {
+  "worklet";
+  return tipTime !== undefined && time > tipTime && value === undefined && seriesId !== undefined;
+}
 
 /**
  * Project one marker (given its primitive anchor fields) into `target`,
@@ -96,7 +109,8 @@ function projectInto(
     h === 0 ||
     chartW <= 0 ||
     opts.displayWindow <= 0 ||
-    valRange <= 0
+    valRange <= 0 ||
+    isFutureSeriesMarker(time, value, seriesId, opts.tipTime)
   ) {
     target.visible = false;
     return;

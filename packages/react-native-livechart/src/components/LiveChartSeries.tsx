@@ -658,7 +658,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
         }
       : undefined,
     scrubCfg?.clampToPlot ?? false,
-    resolveScrubMarkerOptions(scrubCfg, markersSV),
+    resolveScrubMarkerOptions(scrubCfg, markersSV, engine.tipTime),
     axisScaleActive,
     timeScrollEnabled && scrollGestureMode === "axisDrag"
       ? Math.max(effectivePadding.bottom, AXIS_GRAB_MIN_PX)

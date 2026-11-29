@@ -47,19 +47,22 @@ describe("visible range notifications", () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  async function setup(oldest = 900) {
+  async function setup(oldest = 900, separateNavigation = false) {
     const engine = {
       timestamp: makeMutable(1000), displayWindow: makeMutable(30), viewEnd: makeMutable<number | null>(null),
     };
+    const navigation = separateNavigation ? {
+      navigationEnd: makeMutable(1000), navigationWindow: makeMutable(30),
+    } : undefined;
     const minTime = makeMutable(oldest);
     const onReachStart = jest.fn();
     const onVisibleRangeChange = jest.fn();
     const hook = await renderHook(({ enabled }: { enabled: boolean }) => useVisibleRange({
-      engine, minTime, onReachStart, onVisibleRangeChange: enabled ? onVisibleRangeChange : undefined,
+      engine: { ...engine, ...navigation }, minTime, onReachStart, onVisibleRangeChange: enabled ? onVisibleRangeChange : undefined,
     }), { initialProps: { enabled: true } });
     mockFrame();
     mockReachReaction();
-    return { ...hook, engine, onReachStart, onVisibleRangeChange };
+    return { ...hook, engine, navigation, onReachStart, onVisibleRangeChange };
   }
 
   it("coalesces a rapid reveal and release by elapsed time and delivers each settled edge", async () => {
@@ -90,6 +93,27 @@ describe("visible range notifications", () => {
     }
     jest.advanceTimersByTime(5000);
     expect(onVisibleRangeChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports a day-long horizon and pages only when navigation reaches older data", async () => {
+    const { engine, navigation, onReachStart, onVisibleRangeChange } = await setup(800, true);
+    engine.timestamp.set(87400);
+    engine.displayWindow.set(86430);
+    mockFrame();
+    mockReachReaction();
+    jest.advanceTimersByTime(1000);
+    expect(onVisibleRangeChange).toHaveBeenLastCalledWith({ startSec: 970, endSec: 87400, following: true });
+    expect(onReachStart).not.toHaveBeenCalled();
+
+    // Panning dismisses the horizon. At 830 the left edge is one ordinary window from 800.
+    navigation!.navigationEnd.set(860);
+    engine.timestamp.set(860);
+    engine.displayWindow.set(30);
+    engine.viewEnd.set(860);
+    mockFrame();
+    mockReachReaction();
+    expect(onReachStart).toHaveBeenCalledTimes(1);
+    expect(onVisibleRangeChange).toHaveBeenLastCalledWith({ startSec: 830, endSec: 860, following: false });
   });
 
   it("publishes the crossing frame before the loader reads the cached range during a fast pan", async () => {

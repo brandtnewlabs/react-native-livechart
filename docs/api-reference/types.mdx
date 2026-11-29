@@ -148,7 +148,7 @@ interface Marker {
   id: string;
   time: number;        // unix seconds
   kind: MarkerKind;
-  seriesId?: string;   // anchor to a series line (multi-series)
+  seriesId?: string;   // anchor to a series line once the presented head reaches time (multi-series)
   value?: number;      // absolute y (takes precedence over seriesId)
   color?: string;
   icon?: string;       // text/emoji glyph override

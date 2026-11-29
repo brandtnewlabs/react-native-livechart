@@ -357,6 +357,7 @@ export function useLiveChartSeriesEngine(
 ): MultiEngineState & ChartEngineScroll & {
   currentTime: SharedValue<number>;
   navigationWindow: SharedValue<number>;
+  navigationEnd: SharedValue<number>;
   fullHistoryWindow: SharedValue<number | null>;
 } {
   // Pinch-zoom window-width override (null = follow the configured window).
@@ -556,6 +557,7 @@ export function useLiveChartSeriesEngine(
     displayMax,
     displayWindow,
     navigationWindow,
+    navigationEnd,
     timeWindow,
     canvasWidth,
     canvasHeight,

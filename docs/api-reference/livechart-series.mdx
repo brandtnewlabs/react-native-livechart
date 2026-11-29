@@ -339,7 +339,8 @@ the same imperative reset exposed by `LiveChart`. See
 
 <ParamField body="onReachStart" type="() => void">
   Called once when the left edge nears the earliest retained data — the cue to
-  page in older history. **@experimental.**
+  page in older history. The threshold is one navigation window wide and excludes
+  the future span revealed by `timeHorizon`. **@experimental.**
 </ParamField>
 
 ## Degen

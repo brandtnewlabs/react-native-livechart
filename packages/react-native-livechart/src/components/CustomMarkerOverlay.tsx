@@ -195,6 +195,7 @@ export function CustomMarkerOverlay({
       padLeft: padding.left,
       padRight: padding.right,
       timestamp: engine.timestamp.get(),
+      tipTime: engine.tipTime?.get(),
       displayWindow: engine.displayWindow.get(),
       displayMin: engine.displayMin.get(),
       displayMax: engine.displayMax.get(),

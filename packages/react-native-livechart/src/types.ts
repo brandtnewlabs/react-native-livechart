@@ -1626,7 +1626,7 @@ export interface Marker {
   time: number;
   /** Glyph kind. */
   kind: MarkerKind;
-  /** Anchor y to this series' line at `time` (multi-series). */
+  /** Anchor y to this series' line at `time` once its presentation head reaches that time (multi-series). */
   seriesId?: string;
   /**
    * Absolute y value in data space. Takes precedence over `seriesId`. Omit it on
@@ -2863,7 +2863,8 @@ export interface LiveChartCoreProps {
   /**
    * Called once when the visible window's left edge comes within one
    * window-width of the earliest retained data — the cue to lazily load older
-   * history. Re-arms after the edge moves back out.
+   * history. The paging width excludes the future span added by `timeHorizon`.
+   * Re-arms after the edge moves back out.
    *
    * @experimental
    */

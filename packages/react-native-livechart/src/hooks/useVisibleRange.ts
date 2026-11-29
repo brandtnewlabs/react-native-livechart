@@ -18,6 +18,9 @@ export interface VisibleRangeEngineRefs {
   timestamp: SharedValue<number>;
   displayWindow: SharedValue<number>;
   viewEnd: SharedValue<number | null>;
+  /** Ordinary viewport before the multi-series future horizon is applied. */
+  navigationEnd?: SharedValue<number>;
+  navigationWindow?: SharedValue<number>;
 }
 
 export interface UseVisibleRangeOptions {
@@ -51,7 +54,7 @@ const RANGE_INTERVAL_MS = 1000;
 
 /** Report the drawn viewport to JS paging callbacks on either chart. */
 export function useVisibleRange({
-  engine: { timestamp, displayWindow, viewEnd },
+  engine: { timestamp, displayWindow, viewEnd, navigationEnd = timestamp, navigationWindow = displayWindow },
   minTime,
   onVisibleRangeChange,
   onReachStart,
@@ -133,12 +136,12 @@ export function useVisibleRange({
   useAnimatedReaction(
     () => {
       if (!watchStart) return false;
-      const width = displayWindow.get();
-      return isNearStart(timestamp.get() - width, minTime.get(), width);
+      const width = navigationWindow.get();
+      return isNearStart(navigationEnd.get() - width, minTime.get(), width);
     },
     (near, wasNear) => {
       if (near && !wasNear) scheduleOnRN(emitReachStart, readRange());
     },
-    [watchStart, timestamp, displayWindow, minTime, readRange, emitReachStart],
+    [watchStart, navigationEnd, navigationWindow, minTime, readRange, emitReachStart],
   );
 }
