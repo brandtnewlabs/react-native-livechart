@@ -146,7 +146,8 @@ export function drawSpline(
  * Value of the Fritsch–Carlson monotone cubic — the same curve {@link drawSpline}
  * renders — at `time`. Use this to anchor overlays (e.g. markers) exactly on the
  * rendered line instead of on the straight chord between data points. Returns
- * `null` for empty data; clamps to the endpoints outside the data range.
+ * `null` for empty data. A supplied tip replaces buffered future points and
+ * terminates the curve at its presented value. Linear series use the chord.
  *
  * The data→pixel mapping is affine, so evaluating the monotone cubic in data
  * space and then projecting matches the pixel-space spline. Tangents use the
@@ -157,46 +158,61 @@ export function drawSpline(
 export function splineValueAtTime(
   points: LiveChartPoint[],
   time: number,
+  linear = false,
+  tip?: LiveChartPoint,
+  smoothRecordedTail = false,
 ): number | null {
   "worklet";
   const n = points.length;
-  if (n === 0) return null;
-  if (n === 1 || time <= points[0].time) return points[0].value;
-  if (time >= points[n - 1].time) return points[n - 1].value;
+  if (!n) return null;
+  const first = points[0];
+  const last = points[n - 1];
+  if (tip && (first.time > tip.time || time > tip.time)) return null;
+  if (tip && time === tip.time) return tip.value;
+  // buildLinePoints can ease the final recorded vertex together with the tip.
+  const tailValue = smoothRecordedTail && tip ? tip.value : last.value;
+  if (time <= first.time) return n === 1 ? tailValue : first.value;
+  if (!tip && time >= last.time) return last.value;
 
-  // Segment [i, i+1] with points[i].time <= time < points[i+1].time.
+  // Find the recorded vertex at or before the marker. Resolve only its local
+  // neighbors, so clipping at the head never copies the series history.
   let lo = 0;
-  let hi = n - 1;
+  let hi = n;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     if (points[mid].time <= time) lo = mid;
     else hi = mid;
   }
-  const i = lo;
-  const ti = points[i].time;
-  const vi = points[i].value;
-  const tj = points[i + 1].time;
-  const vj = points[i + 1].value;
+  const left = points[lo];
+  const candidate = points[lo + 1];
+  const right = candidate && (!tip || candidate.time <= tip.time) ? candidate : tip!;
+  const ti = left.time;
+  const vi = left === last ? tailValue : left.value;
+  const tj = right.time;
+  const vj = right === last ? tailValue : right.value;
   const hSeg = tj - ti;
-  /* istanbul ignore next -- guarded by the clamps above; defensive for duplicate times */
-  if (hSeg <= 0) return vi;
+  if (hSeg <= 0 || time === ti) return vi;
 
   const deltaI = (vj - vi) / hSeg;
-  if (n === 2) return vi + deltaI * (time - ti); // drawSpline draws a straight line for n === 2
+  if (linear) return vi + deltaI * (time - ti);
 
-  // Tangents at the segment ends (monotone-safe averages of adjacent secants).
-  let mi: number;
-  if (i === 0) {
-    mi = deltaI;
-  } else {
-    const dPrev = (vi - points[i - 1].value) / (ti - points[i - 1].time);
+  const before = points[lo - 1];
+  const next = points[lo + 2];
+  let after: LiveChartPoint | undefined = next;
+  if (tip && (!next || next.time > tip.time)) {
+    after = right === tip ? undefined : tip;
+  }
+  if (!before && !after) return vi + deltaI * (time - ti);
+
+  let mi = deltaI;
+  if (before) {
+    const dPrev = ti === before.time ? 0 : (vi - before.value) / (ti - before.time);
     mi = dPrev * deltaI <= 0 ? 0 : (dPrev + deltaI) / 2;
   }
-  let mj: number;
-  if (i + 1 === n - 1) {
-    mj = deltaI;
-  } else {
-    const dNext = (points[i + 2].value - vj) / (points[i + 2].time - tj);
+  let mj = deltaI;
+  if (after) {
+    const afterValue = after === last ? tailValue : after.value;
+    const dNext = after.time === tj ? 0 : (afterValue - vj) / (after.time - tj);
     mj = deltaI * dNext <= 0 ? 0 : (deltaI + dNext) / 2;
   }
 

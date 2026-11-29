@@ -24,6 +24,8 @@ export interface MultiEngineTickMutable {
    * stays frozen when scrolled back (see {@link MultiEngineTickInput.viewEnd}).
    */
   liveEdge: number;
+  /** Whether the viewport actually follows live after resolving navigation. */
+  following?: boolean;
   displayValues: number[];
   /** Ease the newest recorded sample with its live tip, without editing history. */
   smoothRecordedTail?: boolean;
@@ -166,6 +168,7 @@ export function tickLiveChartSeriesEngineFrame(
     viewEnd != null &&
     viewEnd >= firstDataTime &&
     (viewEnd < liveEdge || input.allowFutureViewEnd === true);
+  state.following = !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
   state.smoothRecordedTail = !scrolledBack && input.presentationTime == null;
   if (scrolledBack) {
     state.timestamp = viewEnd;
@@ -208,8 +211,7 @@ export function tickLiveChartSeriesEngineFrame(
 
   // Pinch-zoom: ease toward the zoom override when set, else the configured
   // window (mirrors the single-series tick).
-  const following = !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
-  const unzoomedFollowing = following && input.viewWindow == null;
+  const unzoomedFollowing = state.following && input.viewWindow == null;
   const anchoredFollowing = fullWindow != null && unzoomedFollowing;
   // Park the unzoomed width with a frozen edge. Resuming live restores the exact
   // anchored span; easing a growing target would continuously lose the start.
@@ -279,6 +281,7 @@ export function tickLiveChartSeriesEngineFrame(
   // into the Y range are snapshotted out before that).
   let minTime = 0;
   let maxTime = 0;
+  const tipTime = Math.min(state.timestamp, baseNow);
   let dataMin = Infinity;
   let dataMax = -Infinity;
 
@@ -305,6 +308,8 @@ export function tickLiveChartSeriesEngineFrame(
       if (v < tMin) tMin = v;
       /* istanbul ignore next -- trivial min/max */
       if (v > tMax) tMax = v;
+      // Keep feed-clock tolerance for fitting, but label only samples the path can draw.
+      if (points[j].time > tipTime) continue;
       if (v < dataMin) {
         dataMin = v;
         minTime = points[j].time;

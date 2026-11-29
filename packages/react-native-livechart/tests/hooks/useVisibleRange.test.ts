@@ -49,7 +49,7 @@ describe("visible range notifications", () => {
 
   async function setup(oldest = 900, separateNavigation = false) {
     const engine = {
-      timestamp: makeMutable(1000), displayWindow: makeMutable(30), viewEnd: makeMutable<number | null>(null),
+      timestamp: makeMutable(1000), displayWindow: makeMutable(30), following: makeMutable(true),
     };
     const navigation = separateNavigation ? {
       navigationEnd: makeMutable(1000), navigationWindow: makeMutable(30),
@@ -109,7 +109,7 @@ describe("visible range notifications", () => {
     navigation!.navigationEnd.set(860);
     engine.timestamp.set(860);
     engine.displayWindow.set(30);
-    engine.viewEnd.set(860);
+    engine.following.set(false);
     mockFrame();
     mockReachReaction();
     expect(onReachStart).toHaveBeenCalledTimes(1);
@@ -124,12 +124,12 @@ describe("visible range notifications", () => {
     });
 
     engine.timestamp.set(965);
-    engine.viewEnd.set(965);
+    engine.following.set(false);
     mockFrame();
     mockReachReaction();
     jest.advanceTimersByTime(20);
     engine.timestamp.set(930);
-    engine.viewEnd.set(930);
+    engine.following.set(false);
     mockFrame();
     mockReachReaction();
     mockReachReaction();
@@ -143,18 +143,18 @@ describe("visible range notifications", () => {
     ]);
 
     engine.timestamp.set(1000);
-    engine.viewEnd.set(null);
+    engine.following.set(true);
     mockFrame();
     mockReachReaction();
     jest.advanceTimersByTime(300);
     engine.timestamp.set(955);
-    engine.viewEnd.set(955);
+    engine.following.set(false);
     mockFrame();
     mockReachReaction();
     expect(atPageRequest).toEqual([crossing, { startSec: 925, endSec: 955, following: false }]);
 
     engine.timestamp.set(950);
-    engine.viewEnd.set(950);
+    engine.following.set(false);
     mockFrame();
     mockReachReaction();
     jest.advanceTimersByTime(999);
@@ -167,7 +167,7 @@ describe("visible range notifications", () => {
   it("delivers a sub-second change and cancels trailing work on disable or unmount", async () => {
     const { engine, onVisibleRangeChange, rerender, unmount } = await setup();
     engine.timestamp.set(1000.125);
-    engine.viewEnd.set(1000.125);
+    engine.following.set(false);
     mockFrame();
     jest.advanceTimersByTime(1000);
     expect(onVisibleRangeChange).toHaveBeenLastCalledWith({

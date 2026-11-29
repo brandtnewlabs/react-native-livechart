@@ -5,10 +5,17 @@ import { useLiveChartSeriesEngine } from "../src/core/useLiveChartSeriesEngine";
 import { useMultiSeriesLinePaths } from "../src/hooks/useMultiSeriesLinePaths";
 import { buildLinePoints, lineTipX } from "../src/draw/line";
 import { useReferenceLineSeries } from "../src/hooks/useReferenceLineSeries";
+import { useVisibleRange } from "../src/hooks/useVisibleRange";
 import { usePanScroll } from "../src/hooks/usePanScroll";
 import { usePinchZoom } from "../src/hooks/usePinchZoom";
 import { MAX_MULTI_SERIES } from "../src/constants";
 import type { SeriesConfig } from "../src/types";
+let mockRangeMapper: () => void;
+jest.mock("react-native-worklets", () => ({
+  ...jest.requireActual("react-native-worklets"),
+  scheduleOnUI: (fn: () => void) => fn(),
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
+}));
 let mockFrame: (info: { timeSincePreviousFrame: number }) => void;
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -49,6 +56,9 @@ jest.mock("react-native-reanimated", () => {
     ) => {
       // Reactions are not needed for this deterministic frame driver.
     },
+    startMapper: (fn: () => void) => { mockRangeMapper = fn; return 1; },
+    stopMapper: jest.fn(),
+    makeMutable: (initial: boolean) => ({ get: () => initial, set: (value: boolean) => { initial = value; } }),
     cancelAnimation: jest.fn(),
     useFrameCallback: (fn: (info: { timeSincePreviousFrame: number }) => void) => { mockFrame = fn; return { setActive() {} }; },
   };
@@ -197,6 +207,40 @@ it("projects historical references into the horizon while sampling and clipping 
   mockFrame({ timeSincePreviousFrame: 16.67 });
   expect(reference.screenPts.get()).toEqual([]);
   expect(reference.currentVisible.get()).toBe(false);
+});
+
+it("reports live following when eviction strands a parked edge and the horizon returns", async () => {
+  jest.useFakeTimers();
+  try {
+    const report = jest.fn();
+    const { result } = await renderHook(() => {
+      const series = useSharedValue<SeriesConfig[]>([{ id: "a", value: 10, data: [
+        { time: 900, value: 5 }, { time: 980, value: 10 },
+      ] }]);
+      const engine = useLiveChartSeriesEngine({
+        series, timeWindow: 30, nowOverride: 1000, smoothing: 1,
+        timeHorizon: { at: 1100, progress: useSharedValue(1) },
+      });
+      useVisibleRange({ engine, minTime: useSharedValue(900), onVisibleRangeChange: report });
+      return { series, engine };
+    });
+    const { series, engine } = result.current;
+    engine.canvasWidth.set(260);
+    engine.canvasHeight.set(100);
+    engine.viewEnd.set(950);
+    mockFrame({ timeSincePreviousFrame: 16.67 });
+    mockRangeMapper();
+    expect(report).toHaveBeenLastCalledWith({ startSec: 920, endSec: 950, following: false });
+    const item = series.get()[0];
+    series.set([{ ...item, data: item.data.slice(1) }]);
+    mockFrame({ timeSincePreviousFrame: 16.67 });
+    mockRangeMapper();
+    jest.advanceTimersByTime(1000);
+    expect(engine.viewEnd.get()).toBe(950);
+    expect(report).toHaveBeenLastCalledWith({ startSec: 970, endSec: 1100, following: true });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it("hands pan and pinch the ordinary viewport while the horizon is fully revealed", async () => {

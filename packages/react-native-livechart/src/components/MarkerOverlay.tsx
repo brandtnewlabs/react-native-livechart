@@ -15,7 +15,7 @@ import {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import type { ChartEngineLayout } from "../core/useLiveChartEngine";
+import type { MarkerEngineLayout } from "../core/useLiveChartEngine";
 import type { ChartPadding } from "../draw/line";
 import { usePathBuilder } from "../hooks/usePathBuilder";
 import {
@@ -139,7 +139,7 @@ function ConnectorGlyph({
 }: {
   marker: Marker;
   color: string;
-  engine: ChartEngineLayout;
+  engine: MarkerEngineLayout;
   padding: ChartPadding;
   seriesSV?: SharedValue<SeriesConfig[]>;
   lineDataSV?: SharedValue<LiveChartPoint[]>;
@@ -161,6 +161,8 @@ function ConnectorGlyph({
       padRight: padding.right,
       timestamp: engine.timestamp.get(),
       tipTime: engine.tipTime?.get(),
+      displaySeriesValues: engine.displaySeriesValues?.get(),
+      smoothRecordedTail: engine.smoothRecordedTail?.get(),
       displayWindow: engine.displayWindow.get(),
       displayMin: engine.displayMin.get(),
       displayMax: engine.displayMax.get(),
@@ -229,7 +231,7 @@ function ConnectorGlyph({
  */
 type MarkerOverlayProps = {
   markers: SharedValue<Marker[]>;
-  engine: ChartEngineLayout;
+  engine: MarkerEngineLayout;
   padding: ChartPadding;
   palette: LiveChartPalette;
   font: SkFont;
@@ -434,6 +436,8 @@ function useMarkerOverlayModel({
       padRight: padding.right,
       timestamp: engine.timestamp.get(),
       tipTime: engine.tipTime?.get(),
+      displaySeriesValues: engine.displaySeriesValues?.get(),
+      smoothRecordedTail: engine.smoothRecordedTail?.get(),
       displayWindow: engine.displayWindow.get(),
       displayMin: engine.displayMin.get(),
       displayMax: engine.displayMax.get(),

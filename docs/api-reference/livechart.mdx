@@ -553,6 +553,7 @@ range written by `priceScroll` or the axis-scale gesture, gliding the right edge
   `timeScroll` / `zoom`. **@experimental.**
   Rapid changes share one update per second, with a final update for the settled viewport.
   When a change triggers `onReachStart`, the chart reports that range immediately before calling the loader.
+  If retained history moves past a parked edge, the chart resumes live and reports `following: true`.
 </ParamField>
 
 <ParamField body="onReachStart" type="() => void">

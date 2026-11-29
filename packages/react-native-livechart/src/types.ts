@@ -2374,7 +2374,7 @@ export interface VisibleRange {
   startSec: number;
   /** Right-edge time of the visible window (unix seconds). */
   endSec: number;
-  /** True when the window is at the live edge (not scrolled back / paused). */
+  /** True while following live, including after retained history evicts a parked edge. False while parked, paused or gliding back. */
   following: boolean;
 }
 

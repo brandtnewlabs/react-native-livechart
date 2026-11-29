@@ -124,6 +124,7 @@ export interface MultiEngineFrameRefs {
   viewWindowSV?: SharedValue<number | null>;
   /** Receives the computed live edge each frame. Optional for callers/tests. */
   liveEdgeSV?: SharedValue<number>;
+  followingSV?: SharedValue<boolean>;
   /**
    * One-shot "snap the framing this frame" flag (set by the `snapKey` effect).
    * Consumed and cleared by {@link applyLiveChartSeriesEngineFrame} after the
@@ -319,6 +320,7 @@ export function applyLiveChartSeriesEngineFrame(
     sv.presentedViewport.displayWindow.value = state.displayWindow + extension;
   }
   if (sv.liveEdgeSV) sv.liveEdgeSV.value = state.liveEdge;
+  if (sv.followingSV) sv.followingSV.value = state.following!;
   if (sv.currentTimeSV) sv.currentTimeSV.value = state.currentTime!;
   if (sv.fullHistoryWindowSV) sv.fullHistoryWindowSV.value = state.fullHistoryWindow ?? null;
   sv.displaySeriesValues.value = state.displayValues;
@@ -416,6 +418,7 @@ export function useLiveChartSeriesEngine(
   // Pan-scroll state (see useLiveChartEngine). Defaults to following live.
   const viewEnd = useSharedValue<number | null>(null);
   const liveEdge = useSharedValue(initialTimestamp);
+  const following = useSharedValue(!config.paused);
   // "Return to live" glide (see #164) — `returnT` rests at 1; the reaction below
   // animates it 0→1 from `returnFrom` when time-scroll is disabled while scrolled.
   const returnT = useSharedValue(1);
@@ -503,6 +506,7 @@ export function useLiveChartSeriesEngine(
     returnFromSV: returnFrom,
     viewWindowSV: viewWindow,
     liveEdgeSV: liveEdge,
+    followingSV: following,
     snapSV,
     initialFitPendingSV,
     extremaMinValue,
@@ -564,6 +568,7 @@ export function useLiveChartSeriesEngine(
     timestamp,
     viewEnd,
     viewWindow,
+    following,
     liveEdge,
     currentTime,
     tipTime,

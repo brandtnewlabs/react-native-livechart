@@ -38,7 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values follow the presented data head. Pinned tooltip pills track the series
   endpoints throughout release. Historical paging uses the ordinary window width.
   Series-anchored markers become visible and selectable when the data head reaches
-  their timestamp. Markers with an explicit value can appear in the future viewport.
+  their timestamp and use the displayed tip for interpolation. Markers with an
+  explicit value can appear in the future viewport. Extrema labels use recorded
+  samples through the data head. Both charts report `following: true` when
+  history eviction returns the viewport to live.
 
 ## [4.31.1] — 2026-11-19
 

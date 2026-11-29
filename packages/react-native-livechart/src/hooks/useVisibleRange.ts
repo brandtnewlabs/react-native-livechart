@@ -17,7 +17,7 @@ export type { VisibleRange };
 export interface VisibleRangeEngineRefs {
   timestamp: SharedValue<number>;
   displayWindow: SharedValue<number>;
-  viewEnd: SharedValue<number | null>;
+  following: SharedValue<boolean>;
   /** Ordinary viewport before the multi-series future horizon is applied. */
   navigationEnd?: SharedValue<number>;
   navigationWindow?: SharedValue<number>;
@@ -54,7 +54,7 @@ const RANGE_INTERVAL_MS = 1000;
 
 /** Report the drawn viewport to JS paging callbacks on either chart. */
 export function useVisibleRange({
-  engine: { timestamp, displayWindow, viewEnd, navigationEnd = timestamp, navigationWindow = displayWindow },
+  engine: { timestamp, displayWindow, following, navigationEnd = timestamp, navigationWindow = displayWindow },
   minTime,
   onVisibleRangeChange,
   onReachStart,
@@ -62,8 +62,8 @@ export function useVisibleRange({
   const readRange = useCallback((): VisibleRange => {
     "worklet";
     const endSec = timestamp.get();
-    return { startSec: endSec - displayWindow.get(), endSec, following: viewEnd.get() == null };
-  }, [timestamp, displayWindow, viewEnd]);
+    return { startSec: endSec - displayWindow.get(), endSec, following: following.get() };
+  }, [timestamp, displayWindow, following]);
   const lastReport = useRef<{ range: VisibleRange; time: number } | null>(null);
   const emitRange = useLatestCallback((range: VisibleRange) => {
     const previous = lastReport.current?.range;
@@ -123,7 +123,7 @@ export function useVisibleRange({
         pending.set(true);
         scheduleOnRN(requestReport);
       }
-    }, [timestamp, displayWindow, viewEnd]);
+    }, [timestamp, displayWindow, following]);
 
     return () => {
       active = false;
@@ -131,7 +131,7 @@ export function useVisibleRange({
       stopMapper(mapper);
       clearTimeout(timeout);
     };
-  }, [watchRange, timestamp, displayWindow, viewEnd, readRange, emitRange]);
+  }, [watchRange, timestamp, displayWindow, following, readRange, emitRange]);
 
   useAnimatedReaction(
     () => {

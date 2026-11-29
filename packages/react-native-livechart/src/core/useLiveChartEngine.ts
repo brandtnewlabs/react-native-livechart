@@ -192,6 +192,8 @@ export interface ChartEngineScroll {
    * the live edge. Written by the pan-scroll gesture; read by the engine tick.
    */
   viewEnd: SharedValue<number | null>;
+  /** Resolved live-follow state of the drawn frame. */
+  following: SharedValue<boolean>;
   /**
    * The right-edge time the engine would use if following live — advances each
    * frame even while {@link ChartEngineLayout.timestamp} is frozen by a pan.
@@ -260,6 +262,10 @@ export interface MultiEngineState
   seriesOpacities: SharedValue<number[]>;
 }
 
+/** Marker projections share the presented vertices used by multi-series paths. */
+export type MarkerEngineLayout = ChartEngineLayout &
+  Partial<Pick<MultiEngineState, "displaySeriesValues" | "smoothRecordedTail">>;
+
 export type EngineState = SingleEngineState | MultiEngineState;
 
 /** Canvas, range, and animated live value (badge / value line). */
@@ -320,6 +326,7 @@ export interface EngineFrameRefs {
   viewWindowSmoothingSV?: SharedValue<boolean>;
   /** Receives the computed live edge each frame. Optional for callers/tests. */
   liveEdgeSV?: SharedValue<number>;
+  followingSV?: SharedValue<boolean>;
   /** Receives the smoothed right-edge value each frame. Optional for callers/tests. */
   edgeValueSV?: SharedValue<number>;
   /**
@@ -511,6 +518,7 @@ export function applyLiveChartEngineFrame(
   sv.displayWindow.value = state.displayWindow;
   sv.timestamp.value = state.timestamp;
   if (sv.liveEdgeSV) sv.liveEdgeSV.value = state.liveEdge;
+  if (sv.followingSV) sv.followingSV.value = state.following!;
   if (sv.edgeValueSV) sv.edgeValueSV.value = state.edgeValue;
   sv.extremaMinValue.value = state.extremaMinValue;
   sv.extremaMaxValue.value = state.extremaMaxValue;
@@ -729,6 +737,7 @@ export function useLiveChartEngine(
   const internalViewEnd = useSharedValue<number | null>(null);
   const viewEnd = viewport?.end ?? internalViewEnd;
   const liveEdge = useSharedValue(initialTimestamp);
+  const following = useSharedValue(!paused);
   const edgeValue = useSharedValue(0);
   // "Return to live" glide (see #164). When time-scroll is disabled while scrolled
   // back, the reaction below clears `viewEnd`, snapshots the frozen edge into
@@ -812,6 +821,7 @@ export function useLiveChartEngine(
       viewWindowSV: viewWindow,
       viewWindowSmoothingSV,
       liveEdgeSV: liveEdge,
+      followingSV: following,
       edgeValueSV: edgeValue,
       snapSV,
       modeSV,
@@ -871,6 +881,7 @@ export function useLiveChartEngine(
       timestamp,
       value,
       viewEnd,
+      following,
       viewWindow,
       viewWindowSmoothingSV,
       viewRange,
@@ -1139,6 +1150,7 @@ export function useLiveChartEngine(
     fitMax,
     returnT,
     returnFrom,
+    following,
     liveEdge,
     edgeValue,
     extremaMinValue,

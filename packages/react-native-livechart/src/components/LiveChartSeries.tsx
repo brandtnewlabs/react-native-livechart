@@ -680,7 +680,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
     markersActive,
     markerHitRadius,
     onMarkerPress,
-    series,
+    engine.series,
     undefined, // lineData — multi-series anchors by seriesId
     true, // autostart
     false, // lineLinear — per-series curve handled in projection
@@ -949,7 +949,6 @@ function SeriesChartStack({ model }: { model: LiveChartSeriesModel }) {
     markerGroupOpacity,
     overlayScrubFade,
     renderMarker,
-    series,
     seriesOpacity,
     seriesIndicatorOpacity,
     emptyText,
@@ -1078,7 +1077,7 @@ function SeriesChartStack({ model }: { model: LiveChartSeriesModel }) {
             padding={effectivePadding}
             palette={palette}
             font={skiaFont}
-            series={series}
+            series={engine.series}
             renderMarker={renderMarker}
             cluster={markerClusterCfg}
           />
@@ -1427,7 +1426,6 @@ function SeriesNativeOverlays({ model }: { model: LiveChartSeriesModel }) {
     overlayScrubFade,
     engine,
     effectivePadding,
-    series,
     formatValue,
     seriesTooltipCfg,
   } = model;
@@ -1452,7 +1450,7 @@ function SeriesNativeOverlays({ model }: { model: LiveChartSeriesModel }) {
               renderMarker={renderMarker}
               engine={engine}
               padding={effectivePadding}
-              series={series}
+              series={engine.series}
               cluster={markerClusterCfg}
             />
           ) : null}

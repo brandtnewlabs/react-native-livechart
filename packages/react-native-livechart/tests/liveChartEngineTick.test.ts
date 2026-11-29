@@ -30,6 +30,7 @@ describe("pixel-aware engine publication", () => {
       displayMin: 9.8,
       displayMax: 10.2,
       liveEdge: 1000,
+      following: true,
       edgeValue: 10,
       extremaMinValue: 10,
       extremaMaxValue: 10,
@@ -867,6 +868,7 @@ describe("tickLiveChartEngineFrame", () => {
     it("lets viewEnd override paused (pan wins over freeze)", () => {
       const s = { ...baseState(), timestamp: 999 };
       tickLiveChartEngineFrame(s, input({ viewEnd: 950, paused: true }));
+      expect(s.following).toBe(false);
       expect(s.timestamp).toBe(950);
     });
 
@@ -881,12 +883,14 @@ describe("tickLiveChartEngineFrame", () => {
     it("eases the right edge toward live mid-glide (returnT=0.5)", () => {
       const s = baseState();
       tickLiveChartEngineFrame(s, input({ returnFrom: 950, returnT: 0.5 }));
+      expect(s.following).toBe(false);
       expect(s.timestamp).toBe(975); // lerp(950, 1000, 0.5)
     });
 
     it("lands exactly on the live edge when the glide completes (returnT=1)", () => {
       const s = baseState();
       tickLiveChartEngineFrame(s, input({ returnFrom: 950, returnT: 1 }));
+      expect(s.following).toBe(true);
       expect(s.timestamp).toBe(1000); // pinned to live, no end-snap
     });
 

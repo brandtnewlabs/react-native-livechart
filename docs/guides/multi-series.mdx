@@ -163,7 +163,10 @@ retain control of the viewport. Keep the horizon mounted through the release
 animation. Removing it restores the ordinary viewport on the next frame.
 `onVisibleRangeChange` reports the entire revealed interval. Historical paging uses the
 ordinary window, so extending the horizon alone does not trigger `onReachStart`.
-A marker anchored by `seriesId` appears when the data head reaches its timestamp.
+A marker anchored by `seriesId` appears when the data head reaches its timestamp
+and follows the displayed line through its live endpoint. High and low labels use
+recorded samples through that head. If rolling history evicts a parked edge,
+the chart resumes live and reports `following: true`.
 Set an explicit `value` to position a scheduled event in the future portion of the plot.
 
 Historical reference lines stop at the presented head and sample their labels there.

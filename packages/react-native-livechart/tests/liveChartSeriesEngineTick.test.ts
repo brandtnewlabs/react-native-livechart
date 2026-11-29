@@ -887,6 +887,23 @@ describe("tickLiveChartSeriesEngineFrame", () => {
       }
     });
 
+    it("fits buffered live prices but labels extrema only through the data head", () => {
+      const state = baseMulti();
+      const frame = input({
+        nowOverride: 1000, timeHorizonAt: 1100, timeHorizonProgress: 1, snap: true,
+        series: [{ id: "a", value: 10, data: [
+          { time: 990, value: 10 }, { time: 1000, value: 20 },
+          { time: 1010, value: 90 }, { time: 1020, value: 0 },
+        ] }],
+      });
+      tickLiveChartSeriesEngineFrame(state, frame);
+      expect(state.displayMax).toBeGreaterThan(90);
+      expect(state.displayMin).toBeLessThan(0);
+      expect([state.extremaMinTime, state.extremaMaxTime]).toEqual([990, 1000]);
+      tickLiveChartSeriesEngineFrame(state, { ...frame, nowOverride: 1020 });
+      expect([state.extremaMinTime, state.extremaMaxTime]).toEqual([1020, 1010]);
+    });
+
     it("resumes the reveal when rolling history evicts a parked edge", () => {
       const state = baseMulti();
       const retained = [{ time: 900, value: 1 }, { time: 980, value: 2 }];
