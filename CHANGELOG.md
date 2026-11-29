@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.32.0] — 2026-11-29
+
 ### Added
 
 - `LiveChartSeries.timeHorizon` can extend the time axis to a future Unix
@@ -15,19 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   positions in time. The Multi-series demo lets you enable time and value
   range expansion independently on hold.
 
-- `scrub.freeCrosshair` (`boolean | { formatTime? }`) on the single-series
-  `LiveChart` opts into a free X/Y crosshair: while scrubbing, a horizontal
-  line follows the finger's Y with a price pill in the price-axis gutter (the
-  price at that Y, not the series value — re-read each frame so an axis rescale
-  mid-scrub keeps it right), and a time pill marks the crosshair X on the time
-  axis. The pills use `tooltipBackground` / `tooltipColor`; the horizontal line
-  uses the crosshair's color, width and dash. `true` formats the time pill with
-  the chart's `formatTime`; an object can pass its own worklet. With it, the
-  selection dot marks the crosshair intersection under the finger instead of
-  the series value, in candle mode too. The price pill follows `yAxis.side` and the
-  time pill aligns below any volume band. Both guides and pills share the edge fade.
-  Candle focus dimming can be combined with the full crosshair. `onScrub` continues
-  to report the selected series value. Default `false`.
+- On `LiveChart`, set `scrub.freeCrosshair` to `true` to follow the finger on
+  both axes in line and candle charts. The selection dot marks the intersection.
+  Axis pills show the time and price under the finger, even when the price
+  axis rescales during a scrub. The time pill uses the chart's `formatTime`
+  by default and accepts a custom worklet via `freeCrosshair: { formatTime }`.
+  The guides and pills share the edge fade and support candle focus dimming.
+  `onScrub` continues to report the selected series value.
 
 ### Fixed
 
@@ -48,6 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicit value can appear in the future viewport. Extrema labels use recorded
   samples through the data head. Both charts report `following: true` when
   history eviction returns the viewport to live.
+
+### Example app
+
+- The Line & area demo keeps the color field focused while adding a gradient
+  stop and applies each color once the input is valid.
+- The back button in the Kraken showcase responds across its full hit area.
+- Contributors can run `npm run ios:qa -- --device "$SIMULATOR_UDID"` to
+  exercise gestures in a standalone iOS build with Metro offline.
 
 ## [4.31.1] — 2026-11-19
 
@@ -1967,6 +1971,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[4.32.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.32.0
 [4.31.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.31.1
 [4.31.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.31.0
 [4.30.2]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.30.2
