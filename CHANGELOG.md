@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `onVisibleRangeChange` on both charts now coalesces rapid viewport changes
   to one notification per second and delivers the final settled range. When a change
   triggers `onReachStart`, the chart reports that range before the paging callback.
+- `LiveChartSeries` evaluates `onReachStart` once a measured frame has retained
+  samples. It pages immediately if that first viewport is within one ordinary
+  window of the oldest sample.
 - During a multi-series time horizon reveal, historical reference lines and their
   values follow the presented data head. Pinned tooltip pills track the series
   endpoints throughout release. Historical paging uses the ordinary window width.

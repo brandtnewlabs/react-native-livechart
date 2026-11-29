@@ -55,7 +55,9 @@ SDKs, NATS, or any other transport.
   threshold, the chart reports the triggering range before calling `onReachStart`.
 - `onReachStart` fires once when the visible left edge comes within one window-width of the oldest
   retained row. On multi-series charts the paging width excludes any future time revealed by
-  `timeHorizon`. It re-arms after the retained edge moves far enough into the past.
+  `timeHorizon`. A multi-series chart can request a page on mount if its first measured
+  viewport is already near retained history. It re-arms after the retained edge moves far
+  enough into the past.
 
 <Tip>
   One fetched page should cover at least one visible window. If your backend can return sparse or

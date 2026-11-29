@@ -2864,6 +2864,7 @@ export interface LiveChartCoreProps {
    * Called once when the visible window's left edge comes within one
    * window-width of the earliest retained data — the cue to lazily load older
    * history. The paging width excludes the future span added by `timeHorizon`.
+   * Multi-series paging starts with the first measured viewport containing retained samples.
    * Re-arms after the edge moves back out.
    *
    * @experimental

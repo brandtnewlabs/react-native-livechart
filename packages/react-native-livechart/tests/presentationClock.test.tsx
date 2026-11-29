@@ -1,4 +1,4 @@
-import { render, renderHook } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook } from "@testing-library/react-native";
 import { matchFont, Skia } from "@shopify/react-native-skia";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -10,19 +10,27 @@ import { useVisibleRange } from "../src/hooks/useVisibleRange";
 import { usePanScroll } from "../src/hooks/usePanScroll";
 import { usePinchZoom } from "../src/hooks/usePinchZoom";
 import { MAX_MULTI_SERIES } from "../src/constants";
+import { LiveChartSeries } from "../src/components/LiveChartSeries";
 import { MarkerOverlay } from "../src/components/MarkerOverlay";
 import { resolveMarkerCluster } from "../src/core/resolveConfig";
 import { resolveTheme } from "../src/theme";
-import type { Marker, SeriesConfig } from "../src/types";
+import type { Marker, SeriesConfig, VisibleRange } from "../src/types";
 import { getAllByHostType } from "./rntl14";
 let mockRangeMapper: () => void;
-let mockRunLastReaction: () => void;
+const mockReactions = new Set<() => void>();
+type Frame = (info: { timeSincePreviousFrame: number }) => void;
+const mockFrames = new Set<Frame>();
+function mockRunReactions() {
+  for (const react of mockReactions) react();
+}
+function mockFrame(info: Parameters<Frame>[0]) {
+  for (const frame of mockFrames) frame(info);
+}
 jest.mock("react-native-worklets", () => ({
   ...jest.requireActual("react-native-worklets"),
   scheduleOnUI: (fn: () => void) => fn(),
   scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args),
 }));
-let mockFrame: (info: { timeSincePreviousFrame: number }) => void;
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {
@@ -60,18 +68,28 @@ jest.mock("react-native-reanimated", () => {
       prepare: () => unknown,
       react: (next: unknown, prev: unknown) => void,
     ) => {
-      let previous: unknown = null;
-      mockRunLastReaction = () => {
-        const next = prepare();
-        react(next, previous);
-        previous = next;
-      };
+      const previous = React.useRef<unknown>(null);
+      React.useEffect(() => {
+        const run = () => {
+          const next = prepare();
+          react(next, previous.current);
+          previous.current = next;
+        };
+        mockReactions.add(run);
+        return () => { mockReactions.delete(run); };
+      }, [prepare, react]);
     },
     startMapper: (fn: () => void) => { mockRangeMapper = fn; return 1; },
     stopMapper: jest.fn(),
     makeMutable: (initial: boolean) => ({ get: () => initial, set: (value: boolean) => { initial = value; } }),
     cancelAnimation: jest.fn(),
-    useFrameCallback: (fn: (info: { timeSincePreviousFrame: number }) => void) => { mockFrame = fn; return { setActive() {} }; },
+    useFrameCallback: (fn: Frame, autostart = true) => {
+      React.useEffect(() => {
+        if (autostart) mockFrames.add(fn);
+        return () => { mockFrames.delete(fn); };
+      }, [fn, autostart]);
+      return { setActive() {} };
+    },
   };
 });
 const padding = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -296,6 +314,36 @@ it("hands pan and pinch the ordinary viewport while the horizon is fully reveale
   expect(engine.timestamp.get()).toBe(992.5);
 });
 
+it.each([915, 950])("pages on mount only when the first measured viewport reaches history at %i", async oldest => {
+  const report = jest.fn<void, [VisibleRange]>();
+  const load = jest.fn(() => report.mock.lastCall?.[0]);
+  function Chart() {
+    const series = useSharedValue<SeriesConfig[]>([{ id: "a", value: 3, data: [
+      { time: oldest, value: 1 }, { time: 970, value: 2 }, { time: 1000, value: 3 },
+    ] }]);
+    const progress = useSharedValue(1);
+    return <LiveChartSeries series={series} nowOverride={1000} timeWindow={30}
+      timeHorizon={{ at: 1100, progress }} zoom timeScroll
+      onVisibleRangeChange={report} onReachStart={load} />;
+  }
+  const screen = await render(<Chart />);
+  const frame = async () => act(() => {
+    mockFrame({ timeSincePreviousFrame: 16.67 });
+    mockRunReactions();
+  });
+  await frame();
+  expect(load).not.toHaveBeenCalled();
+
+  const canvas = getAllByHostType(screen, View).find(view => view.props.onLayout)!;
+  await fireEvent(canvas, "layout", { nativeEvent: { layout: { width: 320, height: 200 } } });
+  await frame();
+  mockRangeMapper();
+  await frame();
+  const drawn = { startSec: 970, endSec: 1100, following: true };
+  expect(report).toHaveBeenLastCalledWith(drawn);
+  expect(load.mock.results.map(call => call.value)).toEqual(oldest === 950 ? [drawn] : []);
+});
+
 it("pages from the committed viewport when a pinch closes the horizon", async () => {
   const report = jest.fn();
   const load = jest.fn(() => report.mock.lastCall?.[0]);
@@ -315,17 +363,17 @@ it("pages from the committed viewport when a pinch closes the horizon", async ()
   engine.canvasHeight.set(100);
   const frame = () => mockFrame({ timeSincePreviousFrame: 16.67 });
   frame();
-  mockRunLastReaction();
+  mockRunReactions();
   (pinch.onStart as () => void)();
   const zoom = pinch.onChange as (e: { scale: number; focalX: number; numberOfPointers: number }) => void;
   zoom({ scale: 0.5, focalX: 100, numberOfPointers: 2 });
   // Gesture-event mappers can run before the next engine tick.
-  mockRunLastReaction();
+  mockRunReactions();
   expect(load).not.toHaveBeenCalled();
   expect([engine.timestamp.get(), engine.displayWindow.get()]).toEqual([1100, 130]);
   frame();
-  mockRunLastReaction();
-  mockRunLastReaction();
+  mockRunReactions();
+  mockRunReactions();
   expect(load).toHaveBeenCalledTimes(1);
   expect(load).toHaveReturnedWith({ startSec: 940, endSec: 1000, following: true });
 });

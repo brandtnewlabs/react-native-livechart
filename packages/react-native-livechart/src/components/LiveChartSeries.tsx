@@ -392,6 +392,30 @@ function composeSeriesRootGesture(
     : gesture;
 }
 
+function useSeriesHistoryBounds(
+  renderedSeries: SharedValue<SeriesConfig[]>,
+  liveEdge: SharedValue<number>,
+  historyStartTime: number | undefined,
+) {
+  const historyFloor = historyStartTime != null && Number.isFinite(historyStartTime)
+    ? historyStartTime : null;
+  // The engine publishes retained samples and their viewport on the same measured frame.
+  const retainedMinTime = useDerivedValue(() => {
+    const s = renderedSeries.get();
+    let min = Infinity;
+    for (let i = 0; i < s.length; i++) {
+      const d = s[i].data;
+      if (d.length > 0 && d[0].time < min) min = d[0].time;
+    }
+    return min === Infinity ? null : Math.min(min, historyFloor ?? Infinity);
+  });
+  // Gestures still need a clamp while the chart has no rendered samples.
+  const scrollMinTime = useDerivedValue(() =>
+    retainedMinTime.get() ?? historyFloor ?? liveEdge.get(),
+  );
+  return { retainedMinTime, scrollMinTime };
+}
+
 function useLiveChartSeriesController(props: LiveChartSeriesProps) {
   const {
     series,
@@ -687,19 +711,9 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
     markerClusterCfg,
   );
 
-  // Earliest retained time across all series — clamps how far the window pans
-  // back, and the `onReachStart` reference. Falls back to the live edge (no
-  // scrollable history) so panning is a no-op.
-  const scrollMinTime = useDerivedValue(() => {
-    const s = engine.series.get();
-    let min = historyStartTime != null && Number.isFinite(historyStartTime)
-      ? historyStartTime : Infinity;
-    for (let i = 0; i < s.length; i++) {
-      const d = s[i].data;
-      if (d.length > 0 && d[0].time < min) min = d[0].time;
-    }
-    return min === Infinity ? engine.liveEdge.get() : min;
-  });
+  const { retainedMinTime, scrollMinTime } = useSeriesHistoryBounds(
+    engine.series, engine.liveEdge, historyStartTime,
+  );
 
   const panScrollGesture = usePanScroll({
     engine,
@@ -737,7 +751,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
 
   useVisibleRange({
     engine,
-    minTime: scrollMinTime,
+    minTime: retainedMinTime,
     onVisibleRangeChange,
     onReachStart,
   });

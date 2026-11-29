@@ -25,8 +25,8 @@ export interface VisibleRangeEngineRefs {
 
 export interface UseVisibleRangeOptions {
   engine: VisibleRangeEngineRefs;
-  /** Earliest retained time (unix seconds) — used for the `onReachStart` trigger. */
-  minTime: SharedValue<number>;
+  /** Earliest retained time in seconds, or null until the chart has a history bound. */
+  minTime: Pick<SharedValue<number | null>, "get">;
   /** Fires (throttled to ~1 Hz) when the visible window's edges change. */
   onVisibleRangeChange?: (range: VisibleRange) => void;
   /**
@@ -136,8 +136,10 @@ export function useVisibleRange({
   useAnimatedReaction(
     () => {
       if (!watchStart) return false;
+      const oldest = minTime.get();
+      if (oldest === null) return false;
       const width = navigationWindow.get();
-      return isNearStart(navigationEnd.get() - width, minTime.get(), width);
+      return isNearStart(navigationEnd.get() - width, oldest, width);
     },
     (near, wasNear) => {
       if (near && !wasNear) scheduleOnRN(emitReachStart, readRange());
