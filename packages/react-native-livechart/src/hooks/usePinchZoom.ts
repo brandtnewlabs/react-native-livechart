@@ -25,6 +25,8 @@ export interface PinchZoomEngineRefs {
    * `timeWindow` would otherwise lag a fast pinch and the focal anchor would drift).
    */
   displayWindow: SharedValue<number>;
+  /** Frame-published navigation width on multi-series charts, before the future horizon. */
+  navigationWindow?: SharedValue<number>;
   /** Canvas width in px. */
   canvasWidth: SharedValue<number>;
 }
@@ -169,7 +171,7 @@ export function usePinchZoom({
   onZoomStart,
   overscroll = 0,
 }: UsePinchZoomOptions): ReturnType<typeof Gesture.Pinch> {
-  const { viewWindow, viewEnd, liveEdge, displayWindow, canvasWidth } = engine;
+  const { viewWindow, viewEnd, liveEdge, displayWindow, navigationWindow, canvasWidth } = engine;
   const padLeft = padding.left;
   const padRight = padding.right;
 
@@ -189,7 +191,7 @@ export function usePinchZoom({
         cancelAnimation(viewEnd);
         cancelAnimation(viewWindow);
         const edge = liveEdge.get();
-        startWindow.set(displayWindow.get());
+        startWindow.set(navigationWindow ? viewWindow.get() ?? navigationWindow.get() : displayWindow.get());
         startViewEnd.set(viewEnd.get() ?? edge);
         onZoomStart?.();
       };
@@ -228,9 +230,9 @@ export function usePinchZoom({
         const hi = overscroll > 0 ? panUpperBound(newWin, edge, overscroll) : edge;
         if (newEnd > hi) newEnd = hi;
         viewWindow.set(newWin);
-        // Track the displayed window 1:1 (bypass the frame-loop lerp lag) so the
-        // focal anchor is pixel-accurate during the gesture.
-        displayWindow.set(newWin);
+        // The multi-series frame publishes both viewport edges and widths together.
+        // The single-series engine uses this write to bypass its window easing.
+        if (!navigationWindow) displayWindow.set(newWin);
         // Unlike the pan (see nextViewEnd), snapping to `null` mid-gesture is safe
         // here: the pinch maps cumulative scale/focal from a gesture-START snapshot
         // (`startViewEnd`), not per-frame deltas, so a snap can't re-anchor it.
@@ -250,6 +252,7 @@ export function usePinchZoom({
   }, [
     canvasWidth,
     displayWindow,
+    navigationWindow,
     enabled,
     fullHistoryWindow,
     liveEdge,

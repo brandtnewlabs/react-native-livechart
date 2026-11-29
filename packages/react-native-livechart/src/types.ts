@@ -1626,7 +1626,7 @@ export interface Marker {
   time: number;
   /** Glyph kind. */
   kind: MarkerKind;
-  /** Anchor y to this series' line at `time` (multi-series). */
+  /** Anchor y to this series' line at `time` once its presentation head reaches that time (multi-series). */
   seriesId?: string;
   /**
    * Absolute y value in data space. Takes precedence over `seriesId`. Omit it on
@@ -2374,7 +2374,7 @@ export interface VisibleRange {
   startSec: number;
   /** Right-edge time of the visible window (unix seconds). */
   endSec: number;
-  /** True when the window is at the live edge (not scrolled back / paused). */
+  /** True while following live, including after retained history evicts a parked edge. False while parked, paused or gliding back. */
   following: boolean;
 }
 
@@ -2853,6 +2853,8 @@ export interface LiveChartCoreProps {
   /**
    * Called as the visible time window changes (throttled to ~1 Hz), with the
    * window's edges in unix seconds and whether the chart is at the live edge.
+   * Rapid changes are coalesced and the final settled range is delivered.
+   * A change that triggers onReachStart is reported immediately, before the paging callback.
    * Useful for paging data sources alongside `timeScroll` / `zoom`.
    *
    * @experimental
@@ -2861,7 +2863,9 @@ export interface LiveChartCoreProps {
   /**
    * Called once when the visible window's left edge comes within one
    * window-width of the earliest retained data — the cue to lazily load older
-   * history. Re-arms after the edge moves back out.
+   * history. The paging width excludes the future span added by `timeHorizon`.
+   * Multi-series paging starts with the first measured viewport containing retained samples.
+   * Re-arms after the edge moves back out.
    *
    * @experimental
    */
@@ -3302,6 +3306,14 @@ export interface LiveChartSeriesProps extends LiveChartCoreProps {
    * restores following. A non-finite or future start falls back to timeWindow.
    */
   historyStartTime?: number;
+  /**
+   * Reveal a future Unix-second timestamp while following live. Animate
+   * `progress` from 0 (normal viewport) to 1 (right edge at `at`) and back.
+   * The left edge follows its ordinary clock and the live tips stay at the
+   * data head. Pan, pinch, pause and return-to-live take precedence.
+   * To also expand Y on hold, use the same progress in `rangeAnimation.transform`.
+   */
+  timeHorizon?: { at: number; progress: SharedValue<number> };
   /**
    * Shared-range easing plus an optional reversible UI-thread presentation
    * transform. See {@link SeriesRangeAnimationConfig}; recorded values remain unchanged.

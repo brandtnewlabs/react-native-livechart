@@ -10,7 +10,7 @@ import {
   type SharedValue,
 } from "react-native-reanimated";
 import { MS_PER_FRAME_60FPS, RETURN_TO_LIVE_MS } from "../constants";
-import type { LiveChartPoint, SeriesRangeAnimationConfig, SeriesConfig } from "../types";
+import type { LiveChartSeriesProps, LiveChartPoint, SeriesRangeAnimationConfig, SeriesConfig } from "../types";
 import {
   tickLiveChartSeriesEngineFrame,
   type MultiEngineTickInput,
@@ -36,6 +36,7 @@ export interface MultiSeriesEngineConfig {
   yRangeScale?: SharedValue<number>;
   nowOverride?: number;
   presentationTime?: SharedValue<number | undefined>;
+  timeHorizon?: LiveChartSeriesProps["timeHorizon"];
   windowBuffer?: number;
   /** Right-edge buffer in seconds. Does not scale with the visible window. */
   windowBufferSeconds?: number;
@@ -100,6 +101,10 @@ export interface MultiEngineFrameRefs {
   yRangeScaleSV?: SharedValue<number>;
   nowOverrideSV?: FrameParameter<number | undefined>;
   presentationTimeSV?: SharedValue<number | undefined>;
+  timeHorizon?: LiveChartSeriesProps["timeHorizon"];
+  horizonExtensionSV?: SharedValue<number>;
+  /** Drawn viewport, including the horizon. Frame easing and gestures use the ordinary pair. */
+  presentedViewport?: Pick<MultiEngineState, "timestamp" | "displayWindow">;
   historyStartTimeSV?: FrameParameter<number | undefined>;
   currentTimeSV?: SharedValue<number>;
   fullHistoryWindowSV?: SharedValue<number | null>;
@@ -119,6 +124,7 @@ export interface MultiEngineFrameRefs {
   viewWindowSV?: SharedValue<number | null>;
   /** Receives the computed live edge each frame. Optional for callers/tests. */
   liveEdgeSV?: SharedValue<number>;
+  followingSV?: SharedValue<boolean>;
   /**
    * One-shot "snap the framing this frame" flag (set by the `snapKey` effect).
    * Consumed and cleared by {@link applyLiveChartSeriesEngineFrame} after the
@@ -250,7 +256,10 @@ export function applyLiveChartSeriesEngineFrame(
   state.displayMax = sv.displayMax.value;
   state.fittedMin = sv.fittedMinSV?.value ?? state.fittedMin;
   state.fittedMax = sv.fittedMaxSV?.value ?? state.fittedMax;
-  state.displayWindow = sv.displayWindow.value;
+  // A pinch supplies the exact width for its focal edge. Apply both on this
+  // frame so drawing and paging always read a complete viewport.
+  const requestedWindow = sv.viewWindowSV?.value;
+  state.displayWindow = requestedWindow ?? sv.displayWindow.value;
   state.timestamp = sv.timestamp.value;
   state.liveEdge = sv.liveEdgeSV?.value ?? 0;
   state.displayValues = displayValues;
@@ -286,6 +295,8 @@ export function applyLiveChartSeriesEngineFrame(
   input.yRangeScale = sv.yRangeScaleSV?.value ?? 1;
   input.nowOverride = sv.nowOverrideSV?.value;
   input.presentationTime = sv.presentationTimeSV?.value;
+  input.timeHorizonAt = sv.timeHorizon?.at;
+  input.timeHorizonProgress = sv.timeHorizon?.progress.value;
   input.historyStartTime = sv.historyStartTimeSV?.value;
   input.windowBuffer = sv.windowBufferSV?.value ?? 0;
   input.windowBufferSeconds = sv.windowBufferSecondsSV?.value ?? 0;
@@ -297,7 +308,7 @@ export function applyLiveChartSeriesEngineFrame(
   input.allowFutureViewEnd = sv.allowFutureViewEndSV?.value ?? false;
   input.returnT = sv.returnTSV?.value;
   input.returnFrom = sv.returnFromSV?.value;
-  input.viewWindow = sv.viewWindowSV?.value;
+  input.viewWindow = requestedWindow;
   tickLiveChartSeriesEngineFrame(state, input);
   sv.displayMin.value = state.displayMin;
   sv.displayMax.value = state.displayMax;
@@ -305,7 +316,14 @@ export function applyLiveChartSeriesEngineFrame(
   if (sv.fittedMaxSV) sv.fittedMaxSV.value = state.fittedMax;
   sv.displayWindow.value = state.displayWindow;
   sv.timestamp.value = state.timestamp;
+  const extension = state.horizonExtension!;
+  if (sv.horizonExtensionSV) sv.horizonExtensionSV.value = extension;
+  if (sv.presentedViewport) {
+    sv.presentedViewport.timestamp.value = state.timestamp + extension;
+    sv.presentedViewport.displayWindow.value = state.displayWindow + extension;
+  }
   if (sv.liveEdgeSV) sv.liveEdgeSV.value = state.liveEdge;
+  if (sv.followingSV) sv.followingSV.value = state.following!;
   if (sv.currentTimeSV) sv.currentTimeSV.value = state.currentTime!;
   if (sv.fullHistoryWindowSV) sv.fullHistoryWindowSV.value = state.fullHistoryWindow ?? null;
   sv.displaySeriesValues.value = state.displayValues;
@@ -343,13 +361,24 @@ export function useLiveChartSeriesEngine(
   config: MultiSeriesEngineConfig,
 ): MultiEngineState & ChartEngineScroll & {
   currentTime: SharedValue<number>;
+  navigationWindow: SharedValue<number>;
+  navigationEnd: SharedValue<number>;
   fullHistoryWindow: SharedValue<number | null>;
 } {
   // Pinch-zoom window-width override (null = follow the configured window).
   // Declared first so `timeWindow` folds it in — see useLiveChartEngine.
   const viewWindow = useSharedValue<number | null>(null);
   const fullHistoryWindow = useSharedValue<number | null>(null);
-  const timeWindow = useDerivedValue(() => viewWindow.value ?? fullHistoryWindow.value ?? config.timeWindow);
+  const navigationWindow = useSharedValue(config.timeWindow);
+  const horizonExtension = useSharedValue(0);
+  const displayWindow = useSharedValue(config.timeWindow);
+  const baseTimeWindow = config.timeWindow;
+  const timeWindow = useDerivedValue(() => {
+    // During a reveal, select ticks across the whole painted span. Ordinary
+    // zoom and preset transitions select ticks from their destination (#126).
+    if (horizonExtension.value > 0) return displayWindow.value;
+    return viewWindow.value ?? fullHistoryWindow.value ?? baseTimeWindow;
+  });
   // These are React props, not UI-thread signals. The registered frame and
   // return-to-live worklets capture a fresh snapshot when props change. Keeping
   // them as plain values avoids one native mutable and mapper per parameter.
@@ -380,11 +409,11 @@ export function useLiveChartSeriesEngine(
   const displayMax = useSharedValue(1);
   const fittedMinSV = useSharedValue<number | undefined>(undefined);
   const fittedMaxSV = useSharedValue<number | undefined>(undefined);
-  const displayWindow = useSharedValue(config.timeWindow);
   const canvasWidth = useSharedValue(0);
   const canvasHeight = useSharedValue(0);
   // Seed once; overwritten by the frame callback on the first tick.
   const [initialTimestamp] = useState(() => Date.now() / 1000);
+  const navigationEnd = useSharedValue(initialTimestamp);
   const timestamp = useSharedValue(initialTimestamp);
   const currentTime = useSharedValue(initialTimestamp);
   const tipTime = useDerivedValue(() => Math.min(timestamp.value, currentTime.value));
@@ -392,6 +421,7 @@ export function useLiveChartSeriesEngine(
   // Pan-scroll state (see useLiveChartEngine). Defaults to following live.
   const viewEnd = useSharedValue<number | null>(null);
   const liveEdge = useSharedValue(initialTimestamp);
+  const following = useSharedValue(!config.paused);
   // "Return to live" glide (see #164) — `returnT` rests at 1; the reaction below
   // animates it 0→1 from `returnFrom` when time-scroll is disabled while scrolled.
   const returnT = useSharedValue(1);
@@ -447,8 +477,9 @@ export function useLiveChartSeriesEngine(
     displayMax,
     fittedMinSV,
     fittedMaxSV,
-    displayWindow,
-    timestamp,
+    displayWindow: navigationWindow,
+    timestamp: navigationEnd,
+    presentedViewport: { timestamp, displayWindow },
     canvasWidth,
     canvasHeight,
     timeWindow: configuredTimeWindow,
@@ -466,6 +497,8 @@ export function useLiveChartSeriesEngine(
     yRangeScaleSV: config.yRangeScale,
     nowOverrideSV,
     presentationTimeSV: config.presentationTime,
+    timeHorizon: config.timeHorizon,
+    horizonExtensionSV: horizonExtension,
     currentTimeSV: currentTime,
     windowBufferSV,
     windowBufferSecondsSV,
@@ -476,6 +509,7 @@ export function useLiveChartSeriesEngine(
     returnFromSV: returnFrom,
     viewWindowSV: viewWindow,
     liveEdgeSV: liveEdge,
+    followingSV: following,
     snapSV,
     initialFitPendingSV,
     extremaMinValue,
@@ -529,12 +563,15 @@ export function useLiveChartSeriesEngine(
     displayMin,
     displayMax,
     displayWindow,
+    navigationWindow,
+    navigationEnd,
     timeWindow,
     canvasWidth,
     canvasHeight,
     timestamp,
     viewEnd,
     viewWindow,
+    following,
     liveEdge,
     currentTime,
     tipTime,

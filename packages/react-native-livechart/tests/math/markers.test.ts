@@ -69,6 +69,63 @@ describe("projectMarkers", () => {
     expect(out[0].y).toBeCloseTo(194);
   });
 
+  it("reveals a series marker at its presentation time and allows a future event with an explicit value", () => {
+    const opts = {
+      ...BASE, timestamp: 1100, displayWindow: 130, tipTime: 1000,
+      series: [{ id: "s", value: 40, data: [{ time: 1000, value: 40 }, { time: 1050, value: 60 }] }],
+    };
+    const markers: Marker[] = [
+      { id: "sample", time: 1050, kind: "trade", seriesId: "s" },
+      { id: "event", time: 1050, kind: "boost", seriesId: "s", value: 20 },
+    ];
+    const out: ProjectedMarker[] = [];
+    // Advance and then rewind the presentation clock while reusing the hit-test buffer.
+    for (const tipTime of [1000, 1050, 1000]) {
+      const viewport = { ...opts, tipTime, displaySeriesValues: [tipTime === 1050 ? 60 : 40] };
+      projectMarkers(markers, out, viewport);
+      const glyph = projectPoint(1050, undefined, "s", viewport);
+      expect(out[0].visible).toBe(tipTime === 1050);
+      expect(glyph.visible).toBe(out[0].visible);
+      expect(out[1].visible).toBe(true);
+      const x = out[1].x;
+      const sampleY = BASE.padTop + 0.4 * (BASE.canvasHeight - BASE.padTop - BASE.padBottom);
+      expect(nearestMarkerIndex(out, x, sampleY, 5)).toBe(tipTime === 1050 ? 0 : -1);
+      expect(nearestMarkerIndex(out, x, out[1].y, 5)).toBe(1);
+    }
+  });
+
+  it.each(["linear", "monotone"] as const)("uses the presented %s segment for drawing and hit testing", curve => {
+    const series = [{ id: "s", curve, value: 90, data: [
+      { time: 990, value: 10 }, { time: 1010, value: 90 },
+    ] }];
+    const opts = { ...BASE, series, tipTime: 1000, timestamp: 1100, displayWindow: 130, displaySeriesValues: [30] };
+    const out: ProjectedMarker[] = [];
+    for (const [time, expectedValue] of [[995, 20], [1000, 30]]) {
+      projectMarkers([{ id: "m", time, kind: "trade", seriesId: "s" }], out, opts);
+      const glyph = projectPoint(time, undefined, "s", opts);
+      const expectedY = BASE.padTop + (1 - expectedValue / 100) * 260;
+      expect(glyph.y).toBeCloseTo(expectedY);
+      expect(nearestMarkerIndex(out, glyph.x, expectedY, 1)).toBe(0);
+    }
+    // A live append also eases the last recorded vertex when it matches the feed value.
+    const live = { ...opts, tipTime: 1020, smoothRecordedTail: true };
+    expect(projectPoint(1010, undefined, "s", live).y).toBeCloseTo(BASE.padTop + 0.7 * 260);
+  });
+
+  it("uses the presented tip for the last spline tangent during replay", () => {
+    const opts = {
+      ...BASE, tipTime: 1000, displaySeriesValues: [0],
+      series: [{ id: "s", value: 0, data: [
+        { time: 980, value: 0 }, { time: 990, value: 60 }, { time: 1010, value: 180 },
+      ] }],
+    };
+    // The rendered peak (0, 60, 0) has a horizontal tangent at 990.
+    // Halfway through either segment, the monotone curve has value 37.5.
+    for (const time of [985, 995]) {
+      expect(projectPoint(time, undefined, "s", opts).y).toBeCloseTo(174.5);
+    }
+  });
+
   it("anchors a value-less marker to the single-series line via lineData", () => {
     const lineData = [
       { time: 980, value: 20 },

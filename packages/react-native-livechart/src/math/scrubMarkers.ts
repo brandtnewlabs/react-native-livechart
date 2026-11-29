@@ -1,4 +1,5 @@
 import type { Marker } from "../types";
+import { isFutureSeriesMarker } from "./markers";
 
 export interface ScrubMarkerRange {
   from: number;
@@ -11,12 +12,14 @@ export interface ScrubMarkerRange {
 export function matchScrubMarkers(
   markers: Marker[],
   range: ScrubMarkerRange | null,
+  tipTime?: number,
 ): Marker[] {
   "worklet";
   if (!range) return [];
   return markers.filter(
     (marker) => marker.time >= range.from &&
-      (range.exclusiveEnd ? marker.time < range.to : marker.time <= range.to),
+      (range.exclusiveEnd ? marker.time < range.to : marker.time <= range.to) &&
+      !isFutureSeriesMarker(marker.time, marker.value, marker.seriesId, tipTime),
   );
 }
 

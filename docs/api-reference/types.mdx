@@ -148,7 +148,7 @@ interface Marker {
   id: string;
   time: number;        // unix seconds
   kind: MarkerKind;
-  seriesId?: string;   // anchor to a series line (multi-series)
+  seriesId?: string;   // anchor to a series line once the presented head reaches time (multi-series)
   value?: number;      // absolute y (takes precedence over seriesId)
   color?: string;
   icon?: string;       // text/emoji glyph override
@@ -761,7 +761,7 @@ interface ViewportConfig extends ChartViewportControl {
 interface VisibleRange {
   startSec: number;   // left-edge time of the visible window
   endSec: number;     // right-edge time of the visible window
-  following: boolean; // true when at the live edge (not scrolled back / paused)
+  following: boolean; // true while following live, including after eviction of a parked edge
 }
 // Edge label (topLabel / bottomLabel). Default off — both opt-in.
 interface AxisLabelConfig {
@@ -1138,6 +1138,15 @@ exclude future samples while a head is supplied; tips and dots stop at the
 presentation head or viewport edge, whichever is earlier. The scrub time limit
 uses the same clock. See [Replay clock](/guides/multi-series#replay-clock).
 
+
+## LiveChartSeries time horizon
+
+`LiveChartSeriesProps.timeHorizon?: { at: number; progress: SharedValue<number> }`
+takes a Unix timestamp in seconds and a UI-thread animation progress. Finite
+progress is clamped to 0–1 and eased with smoothstep. A target at or before the
+buffered live edge, or a non-finite input, leaves the ordinary viewport in use.
+The Y range can expand independently through `rangeAnimation.transform`.
+See [Reveal a future time on hold](/guides/multi-series#reveal-a-future-time-on-hold).
 
 ## LiveChartSeries history start
 

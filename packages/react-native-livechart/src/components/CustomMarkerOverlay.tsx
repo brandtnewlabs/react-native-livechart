@@ -9,7 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import type { ChartEngineLayout } from "../core/useLiveChartEngine";
+import type { MarkerEngineLayout } from "../core/useLiveChartEngine";
 import type { ChartPadding } from "../draw/line";
 import {
   markersSignature,
@@ -129,7 +129,7 @@ export function CustomMarkerOverlay({
     marker: Marker,
     ctx: MarkerRenderContext,
   ) => React.ReactElement | null | undefined;
-  engine: ChartEngineLayout;
+  engine: MarkerEngineLayout;
   padding: ChartPadding;
   /** Multi-series data, used to anchor markers by `seriesId`. */
   series?: SharedValue<SeriesConfig[]>;
@@ -195,6 +195,9 @@ export function CustomMarkerOverlay({
       padLeft: padding.left,
       padRight: padding.right,
       timestamp: engine.timestamp.get(),
+      tipTime: engine.tipTime?.get(),
+      displaySeriesValues: engine.displaySeriesValues?.get(),
+      smoothRecordedTail: engine.smoothRecordedTail?.get(),
       displayWindow: engine.displayWindow.get(),
       displayMin: engine.displayMin.get(),
       displayMax: engine.displayMax.get(),

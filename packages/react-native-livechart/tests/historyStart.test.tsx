@@ -106,6 +106,8 @@ it.each([1000, 5000])("pinches the actual 7500-second window and restores the fu
   expect(engine.displayWindow.get()).toBe(3750);
   pinch.handlers.onStart();
   pinch.handlers.onChange({ scale: 0.5, focalX: 160, numberOfPointers: 2 });
+  expect(engine.viewWindow.get()).toBe(7500);
+  frame();
   expect(engine.displayWindow.get()).toBe(7500);
   resetPinchZoom(engine); frame();
   expect(engine.timestamp.get() - engine.displayWindow.get()).toBe(1000);
@@ -116,6 +118,8 @@ it("honors an explicit zoom maximum smaller than either default span", async () 
   const { engine, pinch } = result.current;
   pinch.handlers.onStart();
   pinch.handlers.onChange({ scale: 0.5, focalX: 160, numberOfPointers: 2 });
+  expect(engine.viewWindow.get()).toBe(3000);
+  frame();
   expect(engine.displayWindow.get()).toBe(3000);
 });
 

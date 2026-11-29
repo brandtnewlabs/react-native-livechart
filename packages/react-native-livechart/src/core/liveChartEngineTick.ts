@@ -35,6 +35,8 @@ export interface EngineTickMutable {
    * can clamp against the live edge and detect catch-up.
    */
   liveEdge: number;
+  /** Whether the viewport actually follows live after resolving navigation. */
+  following?: boolean;
   /**
    * Smoothed value at the visible window's right edge: the live value while
    * following, or the price at `viewEnd` while scrolled back. Lets a badge track
@@ -321,6 +323,7 @@ export function tickLiveChartEngineFrame(
     viewEnd != null &&
     (viewRange !== undefined || viewEnd >= firstDataTime) &&
     (viewEnd < liveEdge || input.allowFutureViewEnd === true);
+  state.following = !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
   const canvasChanged =
     state.lastCanvasWidth !== input.canvasWidth ||
     state.lastCanvasHeight !== input.canvasHeight;
