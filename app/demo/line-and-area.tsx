@@ -1,3 +1,6 @@
+import { colord, extend } from "colord";
+import hwbPlugin from "colord/plugins/hwb";
+import namesPlugin from "colord/plugins/names";
 import { useState } from "react";
 import type {
   AreaDotsConfig,
@@ -20,6 +23,8 @@ import { ChipRow, ControlRow, ToggleChip } from "../../demo-lib/ChipRow";
 import { ACCENT } from "../../demo-lib/shared";
 import { APP_THEME } from "../../demo-lib/theme";
 import { useSimulatedChartData } from "../../sim/useSimulatedChartData";
+
+extend([namesPlugin, hwbPlugin]);
 
 type BadgeMode = "on" | "off" | "left" | "minimal" | "noTail" | "customBg";
 
@@ -89,7 +94,10 @@ function resolveLine(
       base = { colors: ["#ff6b6b", "#6bff6b", "#6b6bff"] };
       break;
     case "custom": {
-      const valid = customColors.filter((c) => c.trim().length > 0);
+      const valid = customColors.flatMap((input) => {
+        const color = colord(input);
+        return color.isValid() ? [color.toHex()] : [];
+      });
       base = valid.length < 2 ? undefined : { colors: valid };
       break;
     }
@@ -213,6 +221,7 @@ export default function LineScreen() {
   const [customColors, setCustomColors] = useState<CustomColor[]>([
     { id: 0, value: "#ff6b6b" },
     { id: 1, value: "#6bff6b" },
+    { id: 2, value: "" },
   ]);
   const [valueLine, setValueLine] = useState(true);
   const [showValue, setShowValue] = useState(false);
@@ -369,35 +378,22 @@ export default function LineScreen() {
               key={color.id}
               style={styles.colorInput}
               value={color.value}
-              onChangeText={(t) =>
+              onChangeText={(value) =>
                 setCustomColors((prev) => {
                   const next = [...prev];
-                  next[i] = { ...next[i], value: t };
+                  next[i] = { ...prev[i], value };
+                  if (i === prev.length - 1 && value.trim()) {
+                    next.push({ id: prev.length, value: "" });
+                  }
                   return next;
                 })
               }
-              placeholder="#ff0000"
+              placeholder={i === customColors.length - 1 ? "+ add color" : "#ff0000"}
               placeholderTextColor="#666"
               autoCapitalize="none"
               autoCorrect={false}
             />
           ))}
-          <TextInput
-            style={styles.colorInput}
-            value=""
-            onChangeText={(t) =>
-              t.trim().length > 0
-                ? setCustomColors((prev) => [
-                    ...prev,
-                    { id: prev.length, value: t },
-                  ])
-                : undefined
-            }
-            placeholder="+ add color"
-            placeholderTextColor="#666"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
         </ControlRow>
       )}
       <ChipRow

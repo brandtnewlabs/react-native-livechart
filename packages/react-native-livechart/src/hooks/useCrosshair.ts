@@ -1,5 +1,5 @@
 import { type SkFont } from "@shopify/react-native-skia";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import {
   useAnimatedReaction,
@@ -223,7 +223,7 @@ export function useCrosshair(
   axisScaleActive?: SharedValue<boolean>,
   /** Buffered line charts must not expose synthetic prices in future space. */
   shouldClampToLatestPoint = false,
-): CrosshairState {
+): CrosshairState & { hitTestActionBadge: (x: number, y: number) => boolean } {
   // Config objects may be recreated without changing the plot geometry. Keep
   // worklet closures and gestures stable until an actual inset changes.
   const { top, right, bottom, left } = paddingInput;
@@ -490,6 +490,12 @@ export function useCrosshair(
   const lockCandle = useSharedValue<CandlePoint | null>(null);
   const actionBadge = useSharedValue(HIDDEN_ACTION_BADGE);
   const timeBadge = useSharedValue(HIDDEN_TIME_BADGE);
+  const hitTestActionBadge = useCallback((x: number, y: number): boolean => {
+    "worklet";
+    if (!enabled || !hasScrubAction || !lockActive.get()) return false;
+    const rect = actionBadge.get();
+    return rect.visible && pointInRect(x, y, rect, ACTION_HIT_SLOP);
+  }, [enabled, hasScrubAction, lockActive, actionBadge]);
 
   // The lock price, projected coordinates, candle and both badges are one
   // coherent reticle snapshot. Publishing them from one reaction replaces six
@@ -997,8 +1003,7 @@ export function useCrosshair(
       if (!enabled || !hasScrubAction || !success) return;
       if (lockActive.get()) {
         // 1. Action-badge press → fire onScrubAction with the chosen price.
-        const rect = actionBadge.get();
-        if (rect.visible && pointInRect(e.x, e.y, rect, ACTION_HIT_SLOP)) {
+        if (hitTestActionBadge(e.x, e.y)) {
           const price = lockPrice.get();
           if (price !== null) {
             let candleJson: string | null = null;
@@ -1067,7 +1072,6 @@ export function useCrosshair(
     if (tapGesture && tapHitSlop) tapGesture = tapGesture.hitSlop(tapHitSlop);
     return { gesture, tapGesture };
   }, [
-    actionBadge,
     axisScaleActive,
     candleWidthSecs,
     candlesSV,
@@ -1097,6 +1101,7 @@ export function useCrosshair(
     hasOnScrub,
     hasOnScrubAction,
     hasScrubAction,
+    hitTestActionBadge,
     holdBroken,
     isCandleMode,
     liveCandleSV,
@@ -1137,6 +1142,7 @@ export function useCrosshair(
     lockY,
     lockPrice,
     actionBadge,
+    hitTestActionBadge,
     timeBadge,
     tapGesture,
     freeY: hasFreeCrosshair ? scrubPointerY : undefined,

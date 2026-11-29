@@ -2222,6 +2222,18 @@ function useLiveChartController({
     shouldOmitTipBeyondData,
   );
 
+  // The locked badge may overlap both the Y-axis gutter and the time ruler.
+  // Only defer to it where the scrub tap accepts a touch-down.
+  const { hitTestActionBadge } = crosshair;
+  const { scrubBottomExclude } = crosshairSettings;
+  const { canvasHeight } = engine;
+  const deferAxisScaleHit = useCallback((x: number, y: number): boolean => {
+    "worklet";
+    const canStartScrubTap =
+      scrubBottomExclude === 0 || y < canvasHeight.get() - scrubBottomExclude;
+    return (canStartScrubTap && hitTestActionBadge(x, y)) || deferTapHit(x, y);
+  }, [scrubBottomExclude, canvasHeight, hitTestActionBadge, deferTapHit]);
+
   // Capture only the shared value in the worklets below. Referencing
   // `crosshair.scrubActive` inside a worklet closes over the whole `crosshair`
   // object (which holds a non-serializable `gesture`), throwing
@@ -2424,7 +2436,7 @@ function useLiveChartController({
     resetButtonState,
     resetButtonCfg,
     renderResetButton,
-    deferAxisScaleHit: deferTapHit,
+    deferAxisScaleHit,
     clearCrosshair,
     // passthrough props the render needs
     style,

@@ -471,8 +471,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontFamily: FONT_BOLD,
     color: C.text,
-    // Offset the back button so the title is visually centred.
-    marginLeft: -26,
+    // Balance the back button without extending the ticker over its tap target.
+    paddingRight: 26,
   },
   headerIcons: {
     flexDirection: "row",
