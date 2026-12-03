@@ -199,6 +199,38 @@ describe("AxisLabelOverlay", () => {
       expect(screen.getByText("VALLEY")).toBeTruthy();
     });
 
+    it("clips each point-anchored extrema overlay to the price plot", async () => {
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({
+            position: "extrema",
+            render: () => <Text>PEAK</Text>,
+          })}
+          bottomLabel={builtIn({
+            position: "extrema",
+            render: () => <Text>VALLEY</Text>,
+          })}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={{ top: 10, right: 40, bottom: 30, left: 5 }}
+        />,
+      );
+      const clips = getAllByHostType(screen, Text)
+        .filter((node) => node.props.children === "PEAK" || node.props.children === "VALLEY")
+        .map((node) => node.parent?.parent?.parent);
+
+      expect(clips).toHaveLength(2);
+      for (const clip of clips) {
+        expect(clip).toHaveStyle({
+          position: "absolute",
+          top: 10,
+          bottom: 30,
+          overflow: "hidden",
+        });
+      }
+    });
+
     it("hides both extrema labels while loading", async () => {
       const screen = await render(
         <AxisLabelOverlay
@@ -340,6 +372,25 @@ describe("AxisLabelOverlay", () => {
         />,
       );
       expect(screen.toJSON()).toBeTruthy();
+    });
+
+    it('does not clip deliberately edge-pinned "extrema-edge" labels', async () => {
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({
+            position: "extrema-edge",
+            render: () => <Text>PEAK</Text>,
+          })}
+          bottomLabel={null}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={{ top: 10, right: 40, bottom: 30, left: 5 }}
+        />,
+      );
+      expect(screen.getByText("PEAK").parent?.parent).not.toHaveStyle({
+        overflow: "hidden",
+      });
     });
 
     it("applies extremaTimeOffset (candle-center alignment)", async () => {
