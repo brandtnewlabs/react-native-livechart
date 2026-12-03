@@ -1290,7 +1290,13 @@ describe("resolveGradient", () => {
 // ─── resolveAreaDots ──────────────────────────────────────────────────────────
 
 describe("resolveAreaDots", () => {
-  const DEFAULTS = { spacing: 12, size: 1.6, color: undefined, opacity: 1 };
+  const DEFAULTS = {
+    spacing: 12,
+    size: 1.6,
+    color: undefined,
+    opacity: 1,
+    fade: false,
+  };
 
   it("returns null for undefined (default off)", () => {
     expect(resolveAreaDots(undefined)).toBeNull();
@@ -1319,7 +1325,13 @@ describe("resolveAreaDots", () => {
       size: 2,
       color: "rgba(247,147,26,0.3)",
       opacity: 0.8,
+      fade: false,
     });
+  });
+
+  it("leaves the fade off by default and keeps it when asked", () => {
+    expect(resolveAreaDots(true)?.fade).toBe(false);
+    expect(resolveAreaDots({ fade: true })).toEqual({ ...DEFAULTS, fade: true });
   });
 });
 

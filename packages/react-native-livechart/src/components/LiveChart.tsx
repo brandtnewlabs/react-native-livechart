@@ -1999,7 +1999,7 @@ function useLiveChartController({
   const shouldOmitTipBeyondData =
     !isCandle && (!!viewportCfg || windowBuffer > 0 || windowBufferSeconds > 0);
 
-  const { linePath, fillPath, thresholdFillPath } = useChartPaths(
+  const { linePath, fillPath, thresholdFillPath, linePoints } = useChartPaths(
     engine,
     effectivePadding,
     reveal.morphT,
@@ -2546,6 +2546,7 @@ function useLiveChartController({
     onLayout,
     linePath,
     fillPath,
+    linePoints,
     thresholdFillPath,
     seriesClip,
     lineIsLinear,
@@ -2843,6 +2844,7 @@ function ChartFillLayer({
     areaDotsCfg,
     areaDotColorVec,
     fillPath,
+    linePoints,
     gradientEnd,
     gradientColors,
     gradientPositions,
@@ -2895,6 +2897,15 @@ function ChartFillLayer({
               color={areaDotColorVec}
               spacing={areaDotsCfg.spacing}
               size={areaDotsCfg.size}
+              fade={
+                areaDotsCfg.fade
+                  ? {
+                      linePoints,
+                      canvasHeight: engine.canvasHeight,
+                      paddingBottom: effectivePadding.bottom,
+                    }
+                  : undefined
+              }
             />
           </Group>
         )}

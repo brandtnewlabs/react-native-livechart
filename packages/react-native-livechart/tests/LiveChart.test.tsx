@@ -383,6 +383,13 @@ describe("LiveChart", () => {
     await layoutFirst(screen);
   });
 
+  it("renders a faded areaDots fill", async () => {
+    const screen = await render(
+      <Harness gradient={false} areaDots={{ spacing: 8, fade: true }} />,
+    );
+    await layoutFirst(screen);
+  });
+
   it("uses custom insets and referenceLines", async () => {
     await render(
       <Harness

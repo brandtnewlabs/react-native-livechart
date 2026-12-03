@@ -290,5 +290,6 @@ export function useChartPaths(
   const fillPath = useDerivedValue(() => paths.get().fill);
   const thresholdFillPath = useDerivedValue(() => paths.get().band);
 
-  return { linePath, fillPath, thresholdFillPath } as const;
+  // linePoints: the drawn points, flat [x0, y0, x1, y1, …], for the area dots' fade.
+  return { linePath, fillPath, thresholdFillPath, linePoints: flatPts } as const;
 }
