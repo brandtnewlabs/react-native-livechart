@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `areaDots.fade` fades the dot-lattice area fill per column, from full opacity
+  just under the line to none at the baseline, as liveline's area fill does.
+  The fade tracks the line on the UI thread with no React render per frame.
+  Default `false`, so existing charts are unchanged.
+
 ## [4.32.0] — 2026-11-29
 
 ### Added

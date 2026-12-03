@@ -322,6 +322,7 @@ export interface ResolvedAreaDotsConfig {
   /** undefined → derive a faint tint from the line/accent color at render time. */
   color: string | undefined;
   opacity: number;
+  fade: boolean;
 }
 
 export interface ResolvedPulseConfig {
@@ -1343,6 +1344,7 @@ const AREA_DOTS_DEFAULTS: ResolvedAreaDotsConfig = {
   size: 1.6,
   color: undefined,
   opacity: 1,
+  fade: false,
 };
 
 /**

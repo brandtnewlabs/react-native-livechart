@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -1999,7 +1999,12 @@ function useLiveChartController({
   const shouldOmitTipBeyondData =
     !isCandle && (!!viewportCfg || windowBuffer > 0 || windowBufferSeconds > 0);
 
-  const { linePath, fillPath, thresholdFillPath } = useChartPaths(
+  // Finer-than-pixel lattices share one height sample per physical pixel.
+  const dotPitch =
+    areaDotsCfg?.fade && Number.isFinite(areaDotsCfg.spacing) && areaDotsCfg.spacing > 0
+      ? Math.max(areaDotsCfg.spacing, 1 / PixelRatio.get())
+      : 0;
+  const { linePath, fillPath, thresholdFillPath, geometry } = useChartPaths(
     engine,
     effectivePadding,
     reveal.morphT,
@@ -2020,6 +2025,7 @@ function useLiveChartController({
     lineProp?.simplify,
     lineGapsCfg?.gaps,
     shouldOmitTipBeyondData,
+    dotPitch,
   );
   // `effectivePadding.bottom` includes the volume band, so this stops at the
   // price plot's bottom edge.
@@ -2546,6 +2552,15 @@ function useLiveChartController({
     onLayout,
     linePath,
     fillPath,
+    dotFade: dotPitch > 0
+      ? {
+          geometry,
+          pitch: dotPitch,
+          width: layoutWidth,
+          height: layoutHeight,
+          bottom: layoutHeight - effectivePadding.bottom,
+        }
+      : undefined,
     thresholdFillPath,
     seriesClip,
     lineIsLinear,
@@ -2843,6 +2858,7 @@ function ChartFillLayer({
     areaDotsCfg,
     areaDotColorVec,
     fillPath,
+    dotFade,
     gradientEnd,
     gradientColors,
     gradientPositions,
@@ -2895,6 +2911,7 @@ function ChartFillLayer({
               color={areaDotColorVec}
               spacing={areaDotsCfg.spacing}
               size={areaDotsCfg.size}
+              fade={dotFade}
             />
           </Group>
         )}

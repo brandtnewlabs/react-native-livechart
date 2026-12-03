@@ -383,6 +383,18 @@ describe("LiveChart", () => {
     await layoutFirst(screen);
   });
 
+  it("covers the full chart with faded dot columns after layout", async () => {
+    const screen = await render(
+      <Harness gradient={false} areaDots={{ spacing: 1, fade: true }} />,
+    );
+    await layoutFirst(screen);
+    const tiles = getAllByHostType(screen, View)
+      .map((node) => node.props.uniforms?.value)
+      .filter((uniforms) => uniforms?.lineY);
+    expect(tiles.map((tile) => tile.firstColumn)).toEqual([0, 64, 128, 192, 256, 320, 384]);
+    expect(tiles.every((tile) => tile.lineY.length === 64)).toBe(true);
+  });
+
   it("uses custom insets and referenceLines", async () => {
     await render(
       <Harness
