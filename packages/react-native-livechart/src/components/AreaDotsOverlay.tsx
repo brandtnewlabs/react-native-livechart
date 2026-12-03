@@ -3,6 +3,7 @@ import {
   Shader,
   Skia,
   type SkPath,
+  type SkRect,
   type SkRuntimeEffect,
 } from "@shopify/react-native-skia";
 import { useDerivedValue, type SharedValue } from "react-native-reanimated";
@@ -26,17 +27,14 @@ half4 main(vec2 xy) {
   return half4(half3(color.rgb) * a, a);
 }`;
 
-/**
- * Most lattice columns the fade carries: 3072 px at the default 12 px pitch,
- * 1024 px at a 4 px pitch. Columns past it take the last column's line height.
- */
-export const FADE_COLUMNS = 256;
+/** Number of heights per shader draw. Wide charts tile at lattice boundaries. */
+export const FADE_COLUMNS = 64;
 
 /**
  * Build a balanced constant-index lookup of `lineY[floor(column)]`, clamped to
  * the array. SkSL only indexes a uniform array with a constant, so a linear
  * loop would make every covered fragment walk every column; this tree selects
- * the column in `ceil(log2(count))` comparisons (eight for 256 columns).
+ * the column in `ceil(log2(count))` comparisons (six for 64 columns).
  */
 export function buildColumnLookupTree(count: number): string {
   if (!Number.isInteger(count) || count < 1) {
@@ -69,6 +67,8 @@ uniform float spacing;
 uniform float radius;
 uniform vec4 color; // straight-alpha rgba, 0..1
 uniform float bottom;
+uniform float pitch;
+uniform float firstColumn;
 uniform float lineY[${count}];
 
 float lineAt(float column) {
@@ -81,7 +81,7 @@ half4 main(vec2 xy) {
   if (cov <= 0.0) {
     return half4(0.0);
   }
-  float top = lineAt(floor(xy.x / spacing));
+  float top = lineAt(floor(xy.x / pitch) - firstColumn);
   float span = bottom - top;
   float centreY = xy.y - c.y;
   float fade = span > 0.0 ? clamp(1.0 - (centreY - top) / span, 0.0, 1.0) : 0.0;
@@ -92,17 +92,27 @@ half4 main(vec2 xy) {
 
 // Compiled once. Null only if the SkSL fails to compile (then the overlay no-ops).
 const DOT_EFFECT = Skia.RuntimeEffect.Make(DOT_SKSL);
-const FADE_EFFECT = Skia.RuntimeEffect.Make(
-  buildFadeShaderSource(FADE_COLUMNS),
-);
+let fadeEffect: SkRuntimeEffect | null | undefined;
 
-/** What the fade reads: the drawn line's points and where the fill closes. */
-export interface AreaDotsFade {
-  /** The drawn points, flat `[x0, y0, x1, y1, …]`, oldest first. */
-  linePoints: SharedValue<number[]>;
-  canvasHeight: SharedValue<number>;
-  /** The fill closes at `canvasHeight - paddingBottom`. */
-  paddingBottom: number;
+function getFadeEffect() {
+  if (fadeEffect === undefined) {
+    // Native Skia may throw on a shader compile error. Keep ordinary dots as
+    // the fallback, and only compile the larger shader when fade is requested.
+    try {
+      fadeEffect = Skia.RuntimeEffect.Make(buildFadeShaderSource(FADE_COLUMNS));
+    } catch {
+      fadeEffect = null;
+    }
+  }
+  return fadeEffect;
+}
+
+interface AreaDotsFade {
+  geometry: Pick<SharedValue<{ dotHeights?: number[] }>, "get">;
+  pitch: number;
+  width: number;
+  height: number;
+  bottom: number;
 }
 
 interface AreaDotsOverlayProps {
@@ -120,46 +130,7 @@ interface AreaDotsOverlayProps {
   fade?: AreaDotsFade;
 }
 
-/**
- * The line's height at each lattice column's centre, by straight interpolation
- * between the drawn points. Exported for tests.
- */
-export function columnLineY(
-  pts: readonly number[],
-  spacing: number,
-  bottom: number,
-): number[] {
-  "worklet";
-  const out = new Array<number>(FADE_COLUMNS);
-  const n = pts.length >> 1;
-  let at = 0;
-  for (let k = 0; k < FADE_COLUMNS; k++) {
-    if (n === 0) {
-      out[k] = bottom;
-      continue;
-    }
-    const x = (k + 0.5) * spacing;
-    while (at < n - 2 && pts[2 * (at + 1)] < x) at++;
-    const x0 = pts[2 * at];
-    const y0 = pts[2 * at + 1];
-    if (n === 1) {
-      out[k] = y0;
-      continue;
-    }
-    const dx = pts[2 * at + 2] - x0;
-    const t = dx > 0 ? Math.min(1, Math.max(0, (x - x0) / dx)) : 0;
-    out[k] = y0 + t * (pts[2 * at + 3] - y0);
-  }
-  return out;
-}
-
-/**
- * Dot-lattice area fill: the live `fillPath` painted with a procedural dot
- * shader. One GPU fill draw — the dots are generated in the fragment shader from
- * the screen-space coordinate, so there is no Points geometry and no per-frame
- * clip/`saveLayer` (which is what made the earlier clipped-`Points` approach
- * drop frames). See `AreaDotsConfig`.
- */
+/** The dot shader paints the existing fill path, preserving its curves and gaps. */
 export function AreaDotsOverlay({
   fillPath,
   color,
@@ -169,17 +140,25 @@ export function AreaDotsOverlay({
 }: AreaDotsOverlayProps) {
   /* istanbul ignore next -- defensive: DOT_SKSL is static and compiles */
   if (!DOT_EFFECT) return null;
-  if (fade && FADE_EFFECT) {
-    return (
-      <FadedDots
-        effect={FADE_EFFECT}
+  const effect = fade && getFadeEffect();
+  if (fade && effect) {
+    const tileWidth = fade.pitch * FADE_COLUMNS;
+    const count = Math.ceil(fade.width / tileWidth);
+    return Array.from({ length: count }, (_, tile) => (
+      <FadedDotTile
+        key={tile}
+        effect={effect}
         fillPath={fillPath}
         color={color}
         spacing={spacing}
         size={size}
         fade={fade}
+        firstColumn={tile * FADE_COLUMNS}
+        clip={count > 1
+          ? { x: tile * tileWidth, y: 0, width: tileWidth, height: fade.height }
+          : undefined}
       />
-    );
+    ));
   }
   return (
     <Path path={fillPath} style="fill">
@@ -191,28 +170,41 @@ export function AreaDotsOverlay({
   );
 }
 
-function FadedDots({
+function FadedDotTile({
   fillPath,
   color,
   spacing,
   size,
   fade,
   effect,
-}: AreaDotsOverlayProps & { fade: AreaDotsFade; effect: SkRuntimeEffect }) {
-  const { linePoints, canvasHeight, paddingBottom } = fade;
+  firstColumn,
+  clip,
+}: AreaDotsOverlayProps & {
+  fade: AreaDotsFade;
+  effect: SkRuntimeEffect;
+  firstColumn: number;
+  clip?: SkRect;
+}) {
+  const { geometry, bottom, pitch } = fade;
   // Recomputed on the UI thread when the line moves; no React render.
   const uniforms = useDerivedValue(() => {
-    const bottom = canvasHeight.get() - paddingBottom;
+    const heights = geometry.get().dotHeights;
+    const lineY = new Array<number>(FADE_COLUMNS);
+    for (let i = 0; i < FADE_COLUMNS; i++) {
+      lineY[i] = heights?.[firstColumn + i] ?? bottom;
+    }
     return {
       spacing,
       radius: size / 2,
       color,
       bottom,
-      lineY: columnLineY(linePoints.get(), spacing, bottom),
+      pitch,
+      firstColumn,
+      lineY,
     };
   });
   return (
-    <Path path={fillPath} style="fill">
+    <Path path={fillPath} style="fill" clip={clip}>
       <Shader source={effect} uniforms={uniforms} />
     </Path>
   );
