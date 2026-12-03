@@ -1860,6 +1860,45 @@ describe("series plot clip", () => {
     expect(clipAbove(pathView(screen, paths.downWicksPath))).toBe(candleClip);
     expect(clipAbove(pathView(screen, paths.upBarsPath))).toBeUndefined();
   });
+
+  it("clips reference strokes and threshold markers while leaving reference badges in the gutter", async () => {
+    sizeCanvas(400, 300);
+    const referenceColor = "#12a4d8";
+    const thresholdColor = "#d81a7a";
+    const screen = await render(
+      <ThresholdHarness
+        insets={{ top: 10, bottom: 30 }}
+        yAxis={false}
+        referenceLines={[{ value: 40, color: referenceColor, label: "Entry" }]}
+        thresholdExtra={{ line: { color: thresholdColor, label: "Break-even" } }}
+      />,
+    );
+    const paths = getAllByHostType(screen, View).filter(
+      (node) => node.props.path != null,
+    );
+    const referenceStroke = paths.find(
+      (node) => node.props.color === referenceColor,
+    );
+    const thresholdStroke = paths.find(
+      (node) => node.props.color === thresholdColor,
+    );
+    const referenceBadge = getAllByHostType(screen, View).find(
+      (node) => node.props.r != null && node.props.color === referenceColor,
+    );
+
+    expect(referenceStroke).toBeDefined();
+    expect(thresholdStroke).toBeDefined();
+    expect(referenceBadge).toBeDefined();
+    const referenceClip = clipAbove(referenceStroke!);
+    expect(clipAbove(thresholdStroke!)).toBe(referenceClip);
+    expect(referenceClip!.value).toEqual({
+      x: -400,
+      y: 10,
+      width: 1200,
+      height: 260,
+    });
+    expect(clipAbove(referenceBadge!)).toBeUndefined();
+  });
 });
 
 describe("price scroll and reset view", () => {

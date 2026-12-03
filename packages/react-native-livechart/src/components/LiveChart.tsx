@@ -3470,6 +3470,7 @@ function ChartStack({
     loadingSpeed,
     loadingFreezeAfterMs,
     canvasMode,
+    seriesClip,
   } = model;
   return (
     <Group transform={degen?.shakeTransform}>
@@ -3501,7 +3502,7 @@ function ChartStack({
 
       {/* Wrapped in a fade group so `scrub.hideOverlaysOnScrub` can ease lines
           out while scrubbing. Explicit ids keep lines stable when reordered. */}
-      <Group opacity={overlayScrubFade}>
+      <Group opacity={overlayScrubFade} clip={seriesClip}>
         {allRefLines.map((rl, i) => (
           <ReferenceLineOverlay
             key={refLineKeys[i]}
@@ -3525,18 +3526,20 @@ function ChartStack({
       {/* Threshold marker line + label (behind the chart line). For a time-varying
           series it traces the threshold polyline; otherwise a horizontal line. */}
       {thresholdCfg?.line && (
-        <ThresholdLineOverlay
-          engine={engine}
-          padding={effectivePadding}
-          lineY={thresholdMarkerLineY}
-          visible={thresholdMarkerVisible}
-          value={thresholdMarkerValue}
-          cfg={thresholdCfg.line}
-          palette={palette}
-          font={skiaFont}
-          formatValue={formatValue}
-          seriesPts={thresholdSeriesPts}
-        />
+        <Group clip={seriesClip}>
+          <ThresholdLineOverlay
+            engine={engine}
+            padding={effectivePadding}
+            lineY={thresholdMarkerLineY}
+            visible={thresholdMarkerVisible}
+            value={thresholdMarkerValue}
+            cfg={thresholdCfg.line}
+            palette={palette}
+            font={skiaFont}
+            formatValue={formatValue}
+            seriesPts={thresholdSeriesPts}
+          />
+        </Group>
       )}
 
       <ChartMainPlotLayer
