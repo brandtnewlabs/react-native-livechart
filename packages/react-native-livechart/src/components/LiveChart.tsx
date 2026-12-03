@@ -190,6 +190,7 @@ import {
   ThresholdSplitShader,
 } from "./ThresholdSplitShader";
 import { AreaDotsOverlay } from "./AreaDotsOverlay";
+import { usePinnedReferenceBounds } from "../hooks/usePinnedReferenceBounds";
 import { AxisLabelOverlay } from "./AxisLabelOverlay";
 import {
   ExtremaConnectorOverlay,
@@ -1703,6 +1704,7 @@ function useLiveChartController({
     thresholdCfg,
   ]);
 
+  const pinnedReferences = usePinnedReferenceBounds(allRefLines, topLabelCfg, bottomLabelCfg);
   const { dragValues, dragActive, refLineCustomTagWidths, liveRefValues, refTagSizes, refTagStack, refLiveBadgeRect, activeTagStack, stackObstacle } =
     useLiveReferenceState(allRefLines, draggableRefIdx, thresholdRangeValueSV, refStackEnabled, refStackReserveBadge);
 
@@ -2485,6 +2487,7 @@ function useLiveChartController({
     tradeStream,
     leftEdgeFadeCfg,
     metricsCfg,
+    pinnedReferences,
     allRefLines,
     refLineKeys,
     refLineCustom,
@@ -4030,6 +4033,8 @@ function ChartRefBadgeLayer({
           font={skiaFont}
           fontProp={fontProp}
           badgeLayer
+          pinnedBounds={model.pinnedReferences.slots[i]}
+          overlayOpacity={overlayScrubFade}
           dragValues={dragValues}
           index={i}
           suppressTag={refLineCustom[i]}
@@ -4326,6 +4331,7 @@ function ChartNativeOverlays({ model }: { model: LiveChartModel }) {
     <>
       {topLabelCfg || bottomLabelCfg ? (
         <AxisLabelOverlay
+          pinnedBounds={model.pinnedReferences.bounds}
           topLabel={topLabelCfg}
           bottomLabel={bottomLabelCfg}
           engine={engine}

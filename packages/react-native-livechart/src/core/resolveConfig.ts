@@ -178,6 +178,7 @@ export interface ResolvedAxisLabelConfig {
   color?: string;
   /** `"left"`/`"right"` pin to that edge; `"extrema"`(-`edge`) tracks the data point. */
   position: "left" | "right" | "extrema" | "extrema-edge";
+  collision?: AxisLabelConfig["collision"];
   /** undefined → the built-in default text size (11). */
   fontSize?: number;
   /** undefined → the platform `<Text>` default weight. */

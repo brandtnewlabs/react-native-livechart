@@ -38,6 +38,32 @@ the high and low resolve to the same point, as they do for a flat series, the ch
 label instead of drawing the same extremum twice. It works in **candle mode** too — the extrema
 track the highest high / lowest low.
 
+### When a reference badge pins to the plot edge
+
+On both charts, a point label that overlaps a pinned built-in reference badge or its
+connector flips across its point. The dot stays on the high or low. The label
+returns to its usual side when the reference comes back into range or the overlap
+ends. A centered badge elsewhere on the rail leaves the label in place.
+
+Configure each label independently. For example, reserve the top 20 px for a
+custom overlay and give the high label a background whenever it moves:
+
+```tsx
+topLabel={{
+  position: "extrema",
+  collision: { edgeClearance: 20, backgroundColor: "#111827" },
+}}
+```
+
+The default `mode: "flip"` keeps the label horizontally centered at its usual
+location. Use `"shift"` to choose the nearest clear position on the same row, or
+`"hide"` to hide the label during an overlap. If the requested placement cannot
+fit, the chart hides the label until space is available. Set `collision: false`
+to keep the original position. For content supplied by your own renderer, use
+`edgeClearance` to reserve a strip at that label's edge.
+
+### Edge-pinned extrema
+
 **`"extrema-edge"`** is a variant that keeps the readout on a clean rail: the value label pins to the
 top / bottom **edge** (still horizontally aligned with the extremum), and a dot marks the actual
 point, joined by a **connector** line. Good when a point-anchored label would crowd the live dot or

@@ -107,6 +107,7 @@ import type {
   Marker,
   SeriesConfig,
 } from "../types";
+import { usePinnedReferenceBounds } from "../hooks/usePinnedReferenceBounds";
 import { AxisLabelOverlay } from "./AxisLabelOverlay";
 import { ChartOverlayLayer } from "./ChartOverlayLayer";
 import {
@@ -500,6 +501,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
   const markersSV = markers ?? emptyMarkers;
   // RN custom tags report their measured widths here so the Skia connector can
   // start after the native badge instead of the hidden built-in pill.
+  const pinnedReferences = usePinnedReferenceBounds(allRefLines, topLabelCfg, bottomLabelCfg);
   const refLineCustomTagWidths = useSharedValue<number[]>([]);
 
   const skiaFont = useChartSkiaFont(
@@ -829,6 +831,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
     degenCfg,
     onDegenShake,
     metricsCfg,
+    pinnedReferences,
     allRefLines,
     refLineKeys,
     refLineCustom,
@@ -1217,6 +1220,8 @@ function SeriesRefBadgeLayer({ model }: { model: LiveChartSeriesModel }) {
           formatValue={formatValue}
           font={skiaFont}
           badgeLayer
+          pinnedBounds={model.pinnedReferences.slots[i]}
+          overlayOpacity={overlayScrubFade}
           suppressTag={refLineCustom[i]}
           suppressTagWhenOffAxis={refLineOffAxisCustom[i]}
           customTagWidths={refLineCustomTagWidths}
@@ -1562,6 +1567,7 @@ export const LiveChartSeries = forwardRef<
               view). Inside the canvas wrapper so its top/bottom edges align
               with the plot area, not the legend row. */}
           <AxisLabelOverlay
+            pinnedBounds={model.pinnedReferences.bounds}
             topLabel={topLabelCfg}
             bottomLabel={bottomLabelCfg}
             engine={engine}
