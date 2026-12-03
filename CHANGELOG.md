@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.33.0] — 2026-12-03
+
 ### Added
 
 - `areaDots.fade` fades the dot-lattice area fill per column, from full opacity
@@ -16,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When the price axis is panned or scaled, `LiveChart` clips threshold and
+  reference lines at the top and bottom of the plot. Point-anchored extrema
+  labels and their dots also stay within those bounds.
 - Point-anchored extrema labels on `LiveChart` and `LiveChartSeries` avoid pinned
   reference badges and connectors. Use `topLabel.collision` or
   `bottomLabel.collision` to change placement or reserve room for a custom overlay.
@@ -1984,6 +1989,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[4.33.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.33.0
 [4.32.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.32.0
 [4.31.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.31.1
 [4.31.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.31.0
