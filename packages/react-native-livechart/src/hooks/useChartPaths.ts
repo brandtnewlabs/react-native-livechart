@@ -66,6 +66,8 @@ export function useChartPaths(
   lineGaps: CandleGap[] = [],
   /** Controlled or buffered viewports must not fabricate prices in future space. */
   shouldOmitTipBeyondData = false,
+  /** Spacing of the optional area-dot fade samples in canvas coordinates. */
+  dotSamplePitch = 0,
 ) {
   const lineBuilder = usePathBuilder();
   const fillBuilder = usePathBuilder();
@@ -77,6 +79,8 @@ export function useChartPaths(
     lastRanges: number[] | null;
     lastLinear: boolean;
     lastBottom: number;
+    lastDotPitch: number;
+    dotHeights?: number[];
     lineOutput: SkPath | null;
     fillOutput: SkPath | null;
     ptsA: number[];
@@ -101,6 +105,7 @@ export function useChartPaths(
       lastRanges: null,
       lastLinear: false,
       lastBottom: NaN,
+      lastDotPitch: 0,
       lineOutput: null,
       fillOutput: null,
       ptsA: [] as number[],
@@ -227,6 +232,7 @@ export function useChartPaths(
     if (pts.length < 4 || ranges.length === 0) {
       cache.lastPts = null;
       return {
+        dotHeights: undefined,
         line: cache.emptyPath,
         fill: cache.emptyPath,
         band: cache.emptyPath,
@@ -239,7 +245,8 @@ export function useChartPaths(
       cache.lastPts === pts &&
       cache.lastRanges === ranges &&
       cache.lastLinear === linear &&
-      cache.lastBottom === bottom;
+      cache.lastBottom === bottom &&
+      cache.lastDotPitch === dotSamplePitch;
     const samples = thresholdSamples?.get();
     const sampled = samples != null && samples.length >= 2;
     const y = thresholdY?.get() ?? NaN;
@@ -256,6 +263,12 @@ export function useChartPaths(
     const line = lineBuilder.get(),
       fill = fillBuilder.get();
     const band = hasBand ? thresholdFillBuilder.get() : undefined;
+    const dotColumns = !bandOnly && dotSamplePitch > 0
+      ? {
+          pitch: dotSamplePitch,
+          heights: new Array<number>(Math.ceil(engine.canvasWidth.get() / dotSamplePitch)).fill(bottom),
+        }
+      : undefined;
     if (!bandOnly || band)
       buildLineFillPaths(
         line,
@@ -271,8 +284,10 @@ export function useChartPaths(
         span[0],
         span[1],
         bandOnly,
+        dotColumns,
       );
     if (!bandOnly) {
+      cache.dotHeights = dotColumns?.heights;
       cache.lineOutput = line.detach();
       cache.fillOutput = fill.detach();
     }
@@ -280,7 +295,9 @@ export function useChartPaths(
     cache.lastRanges = ranges;
     cache.lastLinear = linear;
     cache.lastBottom = bottom;
+    cache.lastDotPitch = dotSamplePitch;
     return {
+      dotHeights: cache.dotHeights,
       line: cache.lineOutput!,
       fill: cache.fillOutput!,
       band: band?.detach() ?? cache.emptyPath,
@@ -290,5 +307,5 @@ export function useChartPaths(
   const fillPath = useDerivedValue(() => paths.get().fill);
   const thresholdFillPath = useDerivedValue(() => paths.get().band);
 
-  return { linePath, fillPath, thresholdFillPath } as const;
+  return { linePath, fillPath, thresholdFillPath, geometry: paths } as const;
 }

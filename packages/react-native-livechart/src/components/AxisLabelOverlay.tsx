@@ -342,7 +342,7 @@ function ExtremaAxisLabel({
     return { opacity: 1, backgroundColor: "transparent", transform: [{ translateX: x }, { translateY: y }] };
   });
 
-  return (
+  const contents = (
     <>
       {hasDot && (
         <Animated.View
@@ -384,6 +384,40 @@ function ExtremaAxisLabel({
         )}
       </Animated.View>
     </>
+  );
+
+  // Point-anchored labels follow their data point, so they need the same
+  // vertical bounds as the series when a price pan or zoom moves that point
+  // outside the price plot. Keep the child in canvas coordinates: the inner
+  // offset cancels the clipping wrapper's origin. Edge-anchored extrema stay
+  // outside this wrapper because their deliberate rail placement is not tied to
+  // an off-plot point.
+  if (edgeAnchor) return contents;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: padding.top,
+        right: 0,
+        bottom: padding.bottom,
+        left: 0,
+        overflow: "hidden",
+      }}
+    >
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: -padding.top,
+          right: 0,
+          bottom: -padding.bottom,
+          left: 0,
+        }}
+      >
+        {contents}
+      </View>
+    </View>
   );
 }
 

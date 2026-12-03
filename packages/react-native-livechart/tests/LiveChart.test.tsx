@@ -383,6 +383,18 @@ describe("LiveChart", () => {
     await layoutFirst(screen);
   });
 
+  it("covers the full chart with faded dot columns after layout", async () => {
+    const screen = await render(
+      <Harness gradient={false} areaDots={{ spacing: 1, fade: true }} />,
+    );
+    await layoutFirst(screen);
+    const tiles = getAllByHostType(screen, View)
+      .map((node) => node.props.uniforms?.value)
+      .filter((uniforms) => uniforms?.lineY);
+    expect(tiles.map((tile) => tile.firstColumn)).toEqual([0, 64, 128, 192, 256, 320, 384]);
+    expect(tiles.every((tile) => tile.lineY.length === 64)).toBe(true);
+  });
+
   it("uses custom insets and referenceLines", async () => {
     await render(
       <Harness
@@ -1859,6 +1871,45 @@ describe("series plot clip", () => {
     });
     expect(clipAbove(pathView(screen, paths.downWicksPath))).toBe(candleClip);
     expect(clipAbove(pathView(screen, paths.upBarsPath))).toBeUndefined();
+  });
+
+  it("clips reference strokes and threshold markers while leaving reference badges in the gutter", async () => {
+    sizeCanvas(400, 300);
+    const referenceColor = "#12a4d8";
+    const thresholdColor = "#d81a7a";
+    const screen = await render(
+      <ThresholdHarness
+        insets={{ top: 10, bottom: 30 }}
+        yAxis={false}
+        referenceLines={[{ value: 40, color: referenceColor, label: "Entry" }]}
+        thresholdExtra={{ line: { color: thresholdColor, label: "Break-even" } }}
+      />,
+    );
+    const paths = getAllByHostType(screen, View).filter(
+      (node) => node.props.path != null,
+    );
+    const referenceStroke = paths.find(
+      (node) => node.props.color === referenceColor,
+    );
+    const thresholdStroke = paths.find(
+      (node) => node.props.color === thresholdColor,
+    );
+    const referenceBadge = getAllByHostType(screen, View).find(
+      (node) => node.props.r != null && node.props.color === referenceColor,
+    );
+
+    expect(referenceStroke).toBeDefined();
+    expect(thresholdStroke).toBeDefined();
+    expect(referenceBadge).toBeDefined();
+    const referenceClip = clipAbove(referenceStroke!);
+    expect(clipAbove(thresholdStroke!)).toBe(referenceClip);
+    expect(referenceClip!.value).toEqual({
+      x: -400,
+      y: 10,
+      width: 1200,
+      height: 260,
+    });
+    expect(clipAbove(referenceBadge!)).toBeUndefined();
   });
 });
 

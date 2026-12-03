@@ -450,6 +450,7 @@ interface AreaDotsConfig {  // dot-lattice fill of the area beneath the line
   size?: number;    // dot diameter (px); default 1.6
   color?: string;   // dot color; omit to derive a faint tint from the line color
   opacity?: number; // overall field opacity (0..1); default 1
+  fade?: boolean;   // fade each column from the line to the baseline; default false
 }
 interface ThresholdConfig {
   // The split value (Y-axis units). A SharedValue<number> for a single live

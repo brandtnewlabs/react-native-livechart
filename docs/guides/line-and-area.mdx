@@ -127,6 +127,16 @@ it). It composes with `gradient`, or use it alone with `gradient={false}`:
 Tune `spacing` (lattice pitch), `size` (dot diameter), `color`, and `opacity`.
 Like `gradient`, it's a line-mode feature (inert in candle mode).
 
+Set `fade: true` to fade the dots like liveline's area fill: in each column, a
+dot's opacity falls linearly from full just under the line to none at the
+baseline, so the field is densest where the line is and dissolves toward the
+bottom. The fade follows the rendered curve in both smooth and linear modes and
+stops at explicit line gaps. It updates on the UI thread as the chart moves.
+
+```tsx
+<LiveChart data={data} value={value} areaDots={{ fade: true }} gradient={false} />
+```
+
 <Note>
   **Live example:**
   [`app/showcase/kraken.tsx`](https://github.com/brandtnewlabs/react-native-livechart/blob/main/app/showcase/kraken.tsx)

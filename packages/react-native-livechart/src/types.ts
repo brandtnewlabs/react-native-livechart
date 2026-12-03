@@ -743,6 +743,12 @@ export interface AreaDotsConfig {
   color?: string;
   /** Overall opacity (0..1) applied to the whole field. Default `1`. */
   opacity?: number;
+  /**
+   * Fade each column of dots from the line down to the baseline: a dot's
+   * opacity falls linearly from full just under the line to none at the
+   * baseline, as liveline's area fill does. Default `false`.
+   */
+  fade?: boolean;
 }
 
 /**
