@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Point-anchored extrema labels on `LiveChart` and `LiveChartSeries` avoid pinned
+  reference badges and connectors. Use `topLabel.collision` or
+  `bottomLabel.collision` to change placement or reserve room for a custom overlay.
+
 ## [4.32.0] — 2026-11-29
 
 ### Added

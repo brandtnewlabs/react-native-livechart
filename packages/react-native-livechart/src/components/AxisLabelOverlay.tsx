@@ -16,6 +16,8 @@ import Animated, {
 import type { SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { placeExtremaLabel } from "../math/extremaLabelPlacement";
+import type { TagRect } from "../math/referenceTagStack";
 import type { ResolvedAxisLabelConfig } from "../core/resolveConfig";
 import type {
   ChartEngineExtrema,
@@ -137,6 +139,8 @@ function ExtremaAxisLabel({
   timeSV,
   valueSV,
   timeOffset,
+  pinnedBounds,
+  collision,
   edgeAnchor,
   engine,
   padding,
@@ -149,6 +153,8 @@ function ExtremaAxisLabel({
   render,
   suppressWhen,
 }: {
+  pinnedBounds?: SharedValue<TagRect[]>;
+  collision?: ResolvedAxisLabelConfig["collision"];
   /** `"top"` floats above the max point; `"bottom"` below the min point. */
   side: "top" | "bottom";
   timeSV: SharedValue<number>;
@@ -313,8 +319,27 @@ function ExtremaAxisLabel({
       // custom element), sit just past the point itself.
       const gap = hasDot ? dotSizePx / 2 + EXTREMA_GAP : EXTREMA_GAP;
       y = side === "top" ? p.py - gap - s.height : p.py + gap;
+      const obstacles = pinnedBounds?.get();
+      if (collision !== false && (obstacles?.length || collision?.edgeClearance)) {
+        const placed = placeExtremaLabel(
+          side,
+          { x, y, w: s.width, h: s.height },
+          p.py,
+          gap,
+          { x: chartLeft, y: padding.top, w: chartRight - chartLeft,
+            h: engine.canvasHeight.get() - padding.top - padding.bottom },
+          obstacles ?? [],
+          collision,
+        );
+        const moved = placed.x !== x || placed.y !== y;
+        return {
+          opacity: placed.opacity,
+          backgroundColor: moved ? collision?.backgroundColor ?? "transparent" : "transparent",
+          transform: [{ translateX: placed.x }, { translateY: placed.y }],
+        };
+      }
     }
-    return { opacity: 1, transform: [{ translateX: x }, { translateY: y }] };
+    return { opacity: 1, backgroundColor: "transparent", transform: [{ translateX: x }, { translateY: y }] };
   });
 
   return (
@@ -366,6 +391,7 @@ function ExtremaAxisLabel({
 function AxisLabelSide({
   side,
   label,
+  pinnedBounds,
   extrema,
   timeSV,
   valueSV,
@@ -378,6 +404,7 @@ function AxisLabelSide({
   hideExtrema,
   suppressWhen,
 }: {
+  pinnedBounds?: SharedValue<TagRect[]>;
   side: "top" | "bottom";
   label: ResolvedAxisLabelConfig | null;
   extrema: boolean;
@@ -405,6 +432,8 @@ function AxisLabelSide({
         timeSV={timeSV}
         valueSV={valueSV}
         timeOffset={extremaTimeOffset}
+        pinnedBounds={pinnedBounds}
+        collision={label.collision}
         edgeAnchor={label.position === "extrema-edge"}
         engine={engine}
         padding={padding}
@@ -474,9 +503,11 @@ export function AxisLabelOverlay({
   formatValue,
   defaultColor,
   padding,
+  pinnedBounds,
   extremaTimeOffset = 0,
   hideExtrema = false,
 }: {
+  pinnedBounds?: SharedValue<TagRect[]>;
   topLabel: ResolvedAxisLabelConfig | null;
   bottomLabel: ResolvedAxisLabelConfig | null;
   engine: ChartEngineLayout & Partial<ChartEngineExtrema>;
@@ -510,6 +541,7 @@ export function AxisLabelOverlay({
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <AxisLabelSide
+        pinnedBounds={pinnedBounds}
         side="top"
         label={topLabel}
         extrema={topExtrema}
@@ -524,6 +556,7 @@ export function AxisLabelOverlay({
         hideExtrema={hideExtrema}
       />
       <AxisLabelSide
+        pinnedBounds={pinnedBounds}
         side="bottom"
         label={bottomLabel}
         extrema={bottomExtrema}

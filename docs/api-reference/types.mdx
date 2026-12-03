@@ -771,6 +771,11 @@ interface AxisLabelConfig {
   // on the actual high (topLabel) / low (bottomLabel) data point. "extrema-edge"
   // keeps the label on the top/bottom edge (x-aligned) with a dot + connector.
   position?: "left" | "right" | "extrema" | "extrema-edge";
+  collision?: false | {           // point-anchored extrema only; false opts out
+    mode?: "flip" | "shift" | "hide"; // default "flip"
+    edgeClearance?: number;        // extra strip at this label's plot edge (px)
+    backgroundColor?: string;      // shown only while displaced
+  };
   fontSize?: number;              // built-in value text size (px); default 11
   fontWeight?: FontWeight;        // built-in value text weight; default platform default
   fontFamily?: string;            // built-in value text font family
@@ -780,7 +785,7 @@ interface AxisLabelConfig {
   // "extrema-edge" connector (dot → edge label). true = dashed default, false =
   // none, or a LineStyleConfig. Default on (dashed) in "extrema-edge" mode.
   connector?: boolean | LineStyleConfig;
-  render?: () => React.ReactElement | null; // custom element; overrides everything above
+  render?: () => React.ReactElement | null; // custom label content; placement still applies
 }
 interface ChartInsets { top?: number; right?: number; bottom?: number; left?: number }
 interface LeftEdgeFadeConfig { width?: number; startColor?: string; endColor?: string }

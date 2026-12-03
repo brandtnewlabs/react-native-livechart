@@ -7,7 +7,7 @@ import {
   Text as SkiaText,
   type SkFont,
 } from "@shopify/react-native-skia";
-import { useDerivedValue, type SharedValue } from "react-native-reanimated";
+import { useAnimatedReaction, useDerivedValue, type SharedValue } from "react-native-reanimated";
 
 import type { ChartEngineLayout } from "../core/useLiveChartEngine";
 import type { YAxisEntry } from "../draw/grid";
@@ -19,7 +19,7 @@ import {
   type ReferenceLineLayout,
 } from "../hooks/useReferenceLine";
 import { referenceBadgeFont } from "../hooks/referenceBadgeFont";
-import type { ReferenceTagStack } from "../math/referenceTagStack";
+import type { ReferenceTagStack, TagRect } from "../math/referenceTagStack";
 import type { AxisBadgeConfig } from "../math/axisBadgeLayout";
 import { ReferenceValueBadge } from "./ReferenceValueBadge";
 import { MONO_FONT_FAMILY } from "../lib/monoFontFamily";
@@ -69,6 +69,8 @@ type ReferenceLineOverlayProps = {
    * of being erased by the fade's `dstOut` blend.
    */
   badgeLayer?: boolean;
+  pinnedBounds?: SharedValue<TagRect[]>;
+  overlayOpacity?: Pick<SharedValue<number>, "get">;
   /**
    * Suppress the built-in tag (badge pill + chevron + icon + gutter label) for
    * this line — used when a custom `renderReferenceLine` element owns the tag.
@@ -182,6 +184,8 @@ function ReferenceLineStaticOverlay({
   font,
   fontProp,
   badgeLayer = false,
+  pinnedBounds,
+  overlayOpacity,
   suppressTag = false,
   suppressTagWhenOffAxis = false,
   customTagWidths,
@@ -265,6 +269,9 @@ function ReferenceLineStaticOverlay({
     <>
       <ReferenceLineBadgePass
         layout={layout}
+        pinnedBounds={pinnedBounds}
+        overlayOpacity={overlayOpacity}
+        valueHidden={valueHidden}
         color={color}
         strokeWidth={strokeWidth}
         intervals={intervals}
@@ -405,6 +412,9 @@ function ReferenceLineBasePass({
 /** Badge, connector, and label pass, painted above the chart's left-edge fade. */
 function ReferenceLineBadgePass({
   layout,
+  pinnedBounds,
+  overlayOpacity,
+  valueHidden,
   color,
   strokeWidth,
   intervals,
@@ -425,6 +435,9 @@ function ReferenceLineBadgePass({
   index,
 }: {
   layout: SharedValue<ReferenceLineLayout>;
+  pinnedBounds?: SharedValue<TagRect[]>;
+  overlayOpacity?: Pick<SharedValue<number>, "get">;
+  valueHidden: SharedValue<boolean>;
   color: string;
   strokeWidth: number;
   intervals: [number, number];
@@ -553,8 +566,40 @@ function ReferenceLineBadgePass({
     () => layout.get().labelY + fontAscent - BADGE_PILL_PAD_Y,
   );
 
+  // Read the same rectangles, stack offsets and connector path that this pass
+  // draws. Custom tag widths and dragged values are already reflected in it.
+  const readPinnedBounds = () => {
+    "worklet";
+    const rects: TagRect[] = [];
+    const l = layout.get();
+    if (!l.visible || !l.offAxis || overlayOpacity?.get() === 0) return rects;
+    const stack = tagStack?.get();
+    if (badgeOpacity.get() > 0) {
+      rects.push({
+        x: l.pillX + badgeOffsetX, y: pillY.get() + badgeOffsetY + (stack?.offsets[index] ?? 0),
+        w: l.pillW, h: pillH,
+      });
+    }
+    const value = l.valueBadge;
+    if (value && !valueHidden.get()) {
+      rects.push({ x: value.x, y: value.y + (stack?.valueOffsets[index] ?? 0), w: value.w, h: value.h });
+    }
+    if (connectorOpacity.get() > 0 && strokeWidth > 0) {
+      const bounds = connPath.get().getBounds();
+      if (bounds.width > 0) {
+        const half = strokeWidth / 2;
+        rects.push({
+          x: bounds.x + badgeOffsetX - half, y: bounds.y + badgeOffsetY - half,
+          w: bounds.width + strokeWidth, h: bounds.height + strokeWidth,
+        });
+      }
+    }
+    return rects;
+  };
+
   return (
     <Group>
+      {pinnedBounds && <PinnedReferenceBounds read={readPinnedBounds} output={pinnedBounds} />}
       <Group opacity={connectorOpacity} transform={badgeTransform}>
         <Path
           path={connPath}
@@ -613,4 +658,20 @@ function ReferenceLineBadgePass({
       </Group>
     </Group>
   );
+}
+
+/** Mount the UI-thread reaction only for charts that need collision bounds. */
+function PinnedReferenceBounds({ read, output }: {
+  read: () => TagRect[];
+  output: SharedValue<TagRect[]>;
+}) {
+  useAnimatedReaction(read, (next) => {
+    const previous = output.get();
+    if (next.length === previous.length && next.every((r, i) => {
+      const p = previous[i];
+      return r.x === p.x && r.y === p.y && r.w === p.w && r.h === p.h;
+    })) return;
+    output.set(next);
+  });
+  return null;
 }

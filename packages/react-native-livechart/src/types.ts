@@ -921,6 +921,21 @@ export interface AxisLabelConfig {
    *   a clean rail while still showing where the extremum is.
    */
   position?: "left" | "right" | "extrema" | "extrema-edge";
+  /**
+   * Point-anchored `"extrema"` labels avoid visible pinned reference badges and
+   * their connectors. The default `"flip"` moves the label across its point;
+   * `"shift"` chooses the nearest clear horizontal position, and `"hide"` hides
+   * overlapping text. If no placement fits, only the dot remains.
+   * Set `false` to keep the original position.
+   */
+  collision?: false | {
+    /** Placement when the preferred position is obstructed. Default `"flip"`. */
+    mode?: "flip" | "shift" | "hide";
+    /** Also reserve this many px at this label's plot edge for custom content. */
+    edgeClearance?: number;
+    /** Background behind the label only while it is displaced. */
+    backgroundColor?: string;
+  };
   /** Built-in value text size in px. Default `11`. */
   fontSize?: number;
   /** Built-in value text weight. Default the platform `<Text>` default. */

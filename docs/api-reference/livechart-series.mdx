@@ -221,6 +221,8 @@ default off.
   chart's current top Y-axis bound, updated each frame. Pass
   [`AxisLabelConfig`](/api-reference/types#axislabelconfig) (`format` / `color` /
   `position`) or `{ render }` for a custom element.
+  In `"extrema"` mode, `collision` controls how the label avoids pinned reference
+  badges and their connectors. See [Extrema labels](/guides/extrema-labels).
 </ParamField>
 
 <ParamField body="bottomLabel" type="boolean | AxisLabelConfig" default="false">
