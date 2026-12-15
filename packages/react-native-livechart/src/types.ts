@@ -1266,6 +1266,18 @@ export interface ScrubConfig {
    */
   snapToCandles?: boolean;
   /**
+   * Keep the crosshair after the finger lifts, so the reading stays on screen
+   * with nothing covering it, and a tap on the plot clears it. The latched
+   * crosshair holds its **time**, not its pixel: it rides with its candle as
+   * the chart scrolls, and hides itself while that time is outside the visible
+   * window. `onScrub` keeps reporting the held point and sends `null` only on
+   * the dismissing tap. Pair it with `panGestureDelay` so a tap dismisses
+   * rather than re-places the crosshair. Single-series `LiveChart` only; not
+   * combinable with `scrubAction`, whose own reticle owns the tap. Default
+   * `false`.
+   */
+  latch?: boolean;
+  /**
    * Free X/Y crosshair. While scrubbing, a horizontal line follows the
    * finger's Y with a price pill in the price-axis gutter (the price at that
    * Y, not the line value), and a time pill marks the crosshair X on the time

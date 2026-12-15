@@ -993,6 +993,7 @@ function composeLiveChartRootGesture({
   refPressActive,
   refDragEnabled,
   scrubActionActive,
+  scrubLatchActive,
   timeScrollEnabled,
   scrollGestureMode,
   zoomEnabled,
@@ -1008,12 +1009,14 @@ function composeLiveChartRootGesture({
   refPressActive: boolean;
   refDragEnabled: boolean;
   scrubActionActive: boolean;
+  /** `scrub.latch`: the tap that clears a held crosshair needs the Tap gesture. */
+  scrubLatchActive: boolean;
   timeScrollEnabled: boolean;
   scrollGestureMode: "holdToScrub" | "axisDrag";
   zoomEnabled: boolean;
 }) {
   const baseGesture =
-    scrubActionActive && crosshairTapGesture
+    (scrubActionActive || scrubLatchActive) && crosshairTapGesture
       ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
       : crosshairGesture;
   const overlayTaps = [
@@ -1190,6 +1193,9 @@ function resolveCrosshairControllerSettings({
         : 0,
     clampToPlot: scrubCfg?.clampToPlot ?? false,
     snapToCandles: scrubCfg?.snapToCandles ?? false,
+    // Scrub-action's own reticle owns the tap, so the two latches can't share
+    // a chart. Scrub-action wins where both are asked for.
+    latch: (scrubCfg?.latch ?? false) && scrubActionCfg === null,
   };
 }
 
@@ -2228,6 +2234,7 @@ function useLiveChartController({
     resolveScrubMarkerOptions(scrubCfg, markersSV),
     axisScaleActive,
     shouldOmitTipBeyondData,
+    crosshairSettings.latch,
   );
 
   // The locked badge may overlap both the Y-axis gutter and the time ruler.
@@ -2350,6 +2357,7 @@ function useLiveChartController({
     refPressActive,
     refDragEnabled,
     scrubActionActive: scrubActionCfg !== null,
+    scrubLatchActive: crosshairSettings.latch,
     timeScrollEnabled,
     scrollGestureMode,
     zoomEnabled,
@@ -2366,6 +2374,7 @@ function useLiveChartController({
     refPressActive,
     scrollGestureMode,
     scrubActionCfg,
+    crosshairSettings.latch,
     timeScrollEnabled,
     zoomEnabled,
   ]);

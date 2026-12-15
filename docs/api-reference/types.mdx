@@ -549,6 +549,12 @@ interface ScrubConfig {
   clampToPlot?: boolean; // plain scrub: ignore starts beyond the plot's X bounds and clamp active drags; default false
   hideOverlaysOnScrub?: boolean; // fade markers + reference lines out while scrubbing; default false
   snapToCandles?: boolean; // candle mode: snap the crosshair to candle centers (tick-to-tick); gaps between candles + line mode keep the raw X; default false
+  // Hold the crosshair after the finger lifts; a tap on the plot clears it. The latch
+  // keeps the scrubbed TIME, so the crosshair rides with its candle as the chart scrolls
+  // and hides while that time is off screen. onScrub keeps reporting the held point and
+  // sends null on the dismissing tap. Pair with panGestureDelay so a tap only dismisses.
+  // Single-series LiveChart only; ignored alongside scrubAction. Default false.
+  latch?: boolean;
   // Free X/Y crosshair: a horizontal line follows the finger Y with a price pill
   // in the price-axis gutter (the price at that Y, not the series value) and a
   // time pill on the time axis. Pills use tooltipBackground/tooltipColor; the
