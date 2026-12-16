@@ -80,6 +80,8 @@ the scrub ended and clear it with a tap:
 
 - The latch holds the scrubbed **time**, not the pixel under the finger. The crosshair rides
   with its candle as the chart scrolls on, instead of sliding onto the next one every interval.
+- A held crosshair doesn't lock `timeScroll` the way a live scrub does: drag to pan and it moves
+  with its candle.
 - While the held time is outside the visible window the crosshair hides itself and the latch
   stays: pan or zoom back and the same reading returns.
 - `onScrub` keeps reporting the held point, and receives `null` on the tap that clears it.

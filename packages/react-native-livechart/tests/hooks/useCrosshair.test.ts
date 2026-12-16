@@ -1554,6 +1554,15 @@ describe("latched scrub (scrub.latch)", () => {
     expect(view.onGestureEnd).toHaveBeenCalledTimes(1);
   });
 
+  it("reports no finger on a held crosshair, so it doesn't lock other gestures", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    expect(view.crosshair.scrubGestureActive?.get()).toBe(true);
+    await view.lift();
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.crosshair.scrubGestureActive?.get()).toBe(false);
+  });
+
   it("holds its time, not its pixel, as the chart scrolls on", async () => {
     const view = await setup();
     await view.scrubAt(160);

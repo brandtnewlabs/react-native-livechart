@@ -1213,6 +1213,7 @@ export function useCrosshair(
     scrubMarkers,
     scrubX,
     scrubActive,
+    scrubGestureActive,
     scrubTime,
     scrubValue,
     scrubCandle,

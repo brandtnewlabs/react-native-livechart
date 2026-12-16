@@ -2254,6 +2254,7 @@ function useLiveChartController({
   // object (which holds a non-serializable `gesture`), throwing
   // "[Worklets] Cannot copy value of type `PanGesture`" on worklets >=0.10.
   const crosshairScrubActive = crosshair.scrubActive;
+  const crosshairScrubGestureActive = crosshair.scrubGestureActive;
   const wakeEngine = engine.wake;
   useAnimatedReaction(
     () => crosshairScrubActive.get(),
@@ -2285,8 +2286,10 @@ function useLiveChartController({
     fling: timeScrollFling,
     scrollActive,
     // Once a scrub is engaged the chart is locked: scrolling goes inert so the
-    // finger only moves the price indicator across a fixed window.
-    scrubActive: crosshairScrubActive,
+    // finger only moves the price indicator across a fixed window. A latched
+    // crosshair has no finger on it, so it must not hold the lock: the chart
+    // scrolls and the held crosshair rides with its candle.
+    scrubActive: crosshairScrubGestureActive,
     // Clear any live crosshair when a scroll drag takes over.
     onScrollStart: clearCrosshair,
     // Vertical drags pan the price window once armed (see `priceScroll`).
