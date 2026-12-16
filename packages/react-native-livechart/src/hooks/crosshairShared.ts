@@ -180,6 +180,10 @@ export interface CrosshairState {
   scrubMarkers: SharedValue<Marker[]>;
   scrubX: SharedValue<number> | DerivedValue<number>;
   scrubActive: SharedValue<boolean> | DerivedValue<boolean>;
+  /** Whether a finger is scrubbing right now. Unlike `scrubActive` it is false
+   *  while a `scrub.latch` crosshair is held, so it is the flag that should lock
+   *  other one-finger gestures. Single-series `useCrosshair` only. */
+  scrubGestureActive?: SharedValue<boolean>;
   scrubTime: SharedValue<number>;
   scrubValue: SharedValue<number | null>;
   crosshairOpacity: SharedValue<number>;

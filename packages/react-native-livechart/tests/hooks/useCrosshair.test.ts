@@ -1492,6 +1492,122 @@ describe("buffered line scrub", () => {
   });
 });
 
+describe("latched scrub (scrub.latch)", () => {
+  async function setup(latch = true) {
+    jest.mocked(useAnimatedReaction).mockClear();
+    const engine = makeEngine({
+      data: { value: [
+        { time: 1_700_000_000, value: 10 },
+        { time: 1_700_000_030, value: 40 },
+      ] },
+    });
+    const onScrub = jest.fn();
+    const onGestureEnd = jest.fn();
+    const { result } = await renderHook(() => useCrosshair(
+      engine, padding, palette, formatValue, formatTime, font, true,
+      onScrub, undefined, 0, undefined, onGestureEnd, undefined, undefined,
+      undefined, undefined, "side", true, true, 8, 0, undefined, false, false,
+      undefined, undefined, undefined, false, latch,
+    ));
+    const calls = jest.mocked(useAnimatedReaction).mock.calls;
+    const [prepareSnapshot, publishSnapshot] = calls[0];
+    const [prepareCallback, publishCallback] = calls[calls.length - 2];
+    let previous: unknown = null;
+    const step = async () => {
+      await act(async () => {
+        publishSnapshot(prepareSnapshot(), null);
+        const next = prepareCallback();
+        publishCallback(next, previous);
+        previous = next;
+      });
+    };
+    const crosshair = result.current;
+    const handlers = getGestureConfig(crosshair.gesture);
+    const scrubAt = async (x: number) => {
+      await act(async () => {
+        (handlers.onStart[0] as (event: { x: number; y: number }) => void)({ x, y: 80 });
+      });
+      await step();
+    };
+    const lift = async () => {
+      await act(async () => { (handlers.onFinalize[0] as () => void)(); });
+      await step();
+    };
+    const tap = async () => {
+      const onEnd = getLastTapCalls().onEnd[0] as (
+        event: { x: number; y: number },
+        success: boolean,
+      ) => void;
+      await act(async () => { onEnd({ x: 200, y: 120 }, true); });
+      await step();
+    };
+    return { crosshair, engine, onScrub, onGestureEnd, step, scrubAt, lift, tap };
+  }
+
+  it("keeps the crosshair and its selection after the finger lifts", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.crosshair.scrubX.get()).toBeCloseTo(160);
+    expect(view.onScrub).not.toHaveBeenCalledWith(null);
+    expect(view.onGestureEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports no finger on a held crosshair, so it doesn't lock other gestures", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    expect(view.crosshair.scrubGestureActive?.get()).toBe(true);
+    await view.lift();
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.crosshair.scrubGestureActive?.get()).toBe(false);
+  });
+
+  it("holds its time, not its pixel, as the chart scrolls on", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    const heldTime = view.crosshair.scrubTime.get();
+    view.engine.timestamp.set(1_700_000_040);
+    await view.step();
+    expect(view.crosshair.scrubTime.get()).toBeCloseTo(heldTime);
+    expect(view.crosshair.scrubX.get()).toBeCloseTo(160 - (10 / 30) * 308);
+  });
+
+  it("hides a held time that scrolls out of view and brings it back", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    view.engine.timestamp.set(1_700_000_070);
+    await view.step();
+    expect(view.crosshair.scrubX.get()).toBe(-1);
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+    view.engine.timestamp.set(1_700_000_030);
+    await view.step();
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.crosshair.scrubX.get()).toBeCloseTo(160);
+  });
+
+  it("clears the held crosshair on a tap", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    await view.tap();
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+    expect(view.crosshair.scrubTime.get()).toBe(-1);
+    expect(view.onScrub).toHaveBeenLastCalledWith(null);
+  });
+
+  it("ends the scrub on lift and builds no tap gesture when latching is off", async () => {
+    const view = await setup(false);
+    await view.scrubAt(160);
+    await view.lift();
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+    expect(view.crosshair.tapGesture).toBeUndefined();
+    expect(view.onScrub).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe("useCrosshair marker callback payload", () => {
   async function setup(enabled = true) {
     jest.mocked(useAnimatedReaction).mockClear();

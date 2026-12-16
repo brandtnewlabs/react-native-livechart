@@ -60,6 +60,41 @@ crosshair and tooltip hide and `onScrub` receives `null`. The held gesture
 resumes its selection if recorded data re-enters the window. Candle mode and
 `scrubAction` are unchanged.
 
+## Keep the crosshair after the lift (`latch`)
+
+By default the crosshair lives as long as the touch: lift the finger and the reading goes with
+it, so you read the chart with your hand covering it. Set `latch` to keep the crosshair where
+the scrub ended and clear it with a tap:
+
+```tsx
+<LiveChart
+  data={data}
+  value={value}
+  mode="candle"
+  candles={candles}
+  liveCandle={liveCandle}
+  candleWidth={60}
+  scrub={{ latch: true, panGestureDelay: 250 }}
+/>
+```
+
+- The latch holds the scrubbed **time**, not the pixel under the finger. The crosshair rides
+  with its candle as the chart scrolls on, instead of sliding onto the next one every interval.
+- A held crosshair doesn't lock `timeScroll` the way a live scrub does: drag to pan and it moves
+  with its candle.
+- While the held time is outside the visible window the crosshair hides itself and the latch
+  stays: pan or zoom back and the same reading returns.
+- `onScrub` keeps reporting the held point, and receives `null` on the tap that clears it.
+  `onGestureEnd` still fires when the finger lifts.
+- Pair it with `panGestureDelay` (or `timeScroll`, which already holds to scrub) so a tap
+  dismisses the crosshair rather than placing a new one.
+- A `renderTooltip` tooltip, the trailing dim and `hideOverlaysOnScrub` all stay up with the
+  latched crosshair, so the readout is the one thing on screen.
+- Single-series `LiveChart` only. `scrubAction`'s reticle owns the tap, so `latch` is ignored
+  on a chart that enables both. Defaults to `false`.
+
+The example app's **Scrubbing** screen includes a **Latch (tap to clear)** switch.
+
 ## Snap to candle centers (`snapToCandles`)
 
 In candle mode the crosshair glides continuously under the finger by default. Set

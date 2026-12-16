@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scrub.latch` keeps the crosshair on screen after the finger lifts, and a tap
+  on the plot clears it. The latch holds the scrubbed time rather than the pixel,
+  so the reading stays on its candle as the chart scrolls and hides itself while
+  that time is outside the visible window. `onScrub` keeps reporting the held
+  point and sends `null` on the dismissing tap. Single-series `LiveChart` only,
+  default `false`, so existing charts are unchanged.
+
 ## [4.33.0] — 2026-12-03
 
 ### Added

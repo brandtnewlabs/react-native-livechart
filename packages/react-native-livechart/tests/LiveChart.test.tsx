@@ -1954,6 +1954,21 @@ describe("price scroll and reset view", () => {
     expect(spy.mock.calls.at(-1)![0].priceScroll).toBeNull();
   });
 
+  it("locks the time-scroll pan on a finger scrub, not on a latched crosshair", async () => {
+    const pan = jest.spyOn(panHooks, "usePanScroll");
+    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair");
+    try {
+      await render(<Harness timeScroll scrub={{ latch: true }} />);
+      const lock = pan.mock.calls.at(-1)![0].scrubActive;
+      const state = crosshair.mock.results.at(-1)!.value;
+      expect(lock).toBe(state.scrubGestureActive);
+      expect(lock).not.toBe(state.scrubActive);
+    } finally {
+      pan.mockRestore();
+      crosshair.mockRestore();
+    }
+  });
+
   it("renders the built-in reset button, or a custom one through renderResetButton", async () => {
     const screen = await render(
       <Harness timeScroll resetButton={{ accessibilityLabel: "Reset chart" }} />,

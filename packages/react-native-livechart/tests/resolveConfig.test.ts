@@ -786,6 +786,7 @@ describe("resolveScrub", () => {
     hideOverlaysOnScrub: false,
     clampToPlot: false,
     snapToCandles: false,
+    latch: false,
     freeCrosshair: null,
   };
 
@@ -916,6 +917,12 @@ describe("resolveScrub", () => {
     expect(resolveScrub(true)?.snapToCandles).toBe(false);
     expect(resolveScrub({})?.snapToCandles).toBe(false);
     expect(resolveScrub({ snapToCandles: true })?.snapToCandles).toBe(true);
+  });
+
+  it("defaults latch to false and carries it when set", () => {
+    expect(resolveScrub(true)?.latch).toBe(false);
+    expect(resolveScrub({})?.latch).toBe(false);
+    expect(resolveScrub({ latch: true })?.latch).toBe(true);
   });
 
   it("defaults freeCrosshair to null and off states stay null", () => {
