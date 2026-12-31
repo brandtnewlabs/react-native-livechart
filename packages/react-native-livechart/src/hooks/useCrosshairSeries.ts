@@ -11,6 +11,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import type { ResolvedPerSeriesTooltipConfig } from "../core/resolveConfig";
 import type { MultiEngineState } from "../core/useLiveChartEngine";
 import { lineTipX, type ChartPadding } from "../draw/line";
+import type { TagRect } from "../math/referenceTagStack";
 import type { ScrubPointMulti } from "../types";
 import {
   computePerSeriesTooltipLayout,
@@ -45,6 +46,7 @@ import { useScrubMarkers, type ScrubMarkerOptions } from "./useScrubMarkers";
  */
 interface CrosshairSeriesTooltipOptions {
   config: ResolvedPerSeriesTooltipConfig;
+  pinnedBounds?: DerivedValue<TagRect[]>;
   formatValue: (value: number) => string;
   formatTime: (time: number) => string;
   font: SkFont;
@@ -181,6 +183,7 @@ export function useCrosshairSeries(
       tooltip.formatTime,
       tooltip.font,
       tooltip.config,
+      active ? tooltip.pinnedBounds?.get() : undefined,
     );
   });
 
