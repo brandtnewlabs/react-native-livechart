@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Bring the stable 4.x changes through #464 to the Skia 3 branch. Both charts
-  support `windowBufferSeconds`, `ReferenceLine.offAxis`, `areaDots.fade` and
+  support `windowBufferSeconds`, `ReferenceLine.offAxis` and
   extrema label collision controls including background radius and padding.
-- `LiveChart` supports `scrub.freeCrosshair` and `scrub.latch`.
+- `LiveChart` supports `areaDots.fade`, `scrub.freeCrosshair` and `scrub.latch`.
   `LiveChartSeries.timeHorizon` reveals future time while scrubbing.
 
 ### Fixed
