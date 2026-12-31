@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0-rc.2] — 2026-12-31
+
+This Skia 3 preview includes the same chart fixes as 4.34.1. Install it with
+`npm install react-native-livechart@next react-native-skia@3.9.1`.
+Stable 4.x remains on `latest` with Shopify Skia v2.
+
 ### Fixed
 
 - Prevent a vertical stroke at the right edge of `LiveChart` during rapid
@@ -2001,6 +2007,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[5.0.0-rc.2]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.2
 [5.0.0-rc.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.1
 [5.0.0-rc.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.0
 [4.30.2]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.30.2

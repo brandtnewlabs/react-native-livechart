@@ -47,7 +47,7 @@ See every feature in motion — line & area, candlestick, multi-series, scrubbin
 ## Install
 
 Choose the release line that matches your renderer. **Stable 4.x remains the default**;
-**5.0.0-rc.1 is available for testing under `next`**.
+**5.0.0-rc.2 is available for testing under `next`**.
 
 | Release line | Install | Renderer |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ Choose the release line that matches your renderer. **Stable 4.x remains the def
 | 5.x release candidate (`next`) | `npm install react-native-livechart@next react-native-skia@3.9.1` | New Skia 3 / Graphite |
 
 `npm install react-native-livechart` continues to select stable 4.x. To test this
-exact RC, use `react-native-livechart@5.0.0-rc.1` instead of `@next`.
+exact RC, use `react-native-livechart@5.0.0-rc.2` instead of `@next`.
 
 **Migrating an existing app to the RC:**
 
@@ -74,9 +74,9 @@ To return to stable, remove `react-native-skia`, install the stable command abov
 restore imports to `@shopify/react-native-skia`, and rebuild.
 
 See the [installation and migration guide](https://react-native-livechart.brandtnewlabs.com/installation)
-and [GitHub prerelease](https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.1).
+and [GitHub prerelease](https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.2).
 
-5.x includes the 4.34.0 APIs and fixes, including free and latched crosshairs,
+5.x includes the 4.34.1 APIs and fixes, including free and latched crosshairs,
 off-axis reference badges, extrema label styling and the marker redraw fix.
 See the [release and support policy](docs/skia-3-release-preparation.md).
 
@@ -95,7 +95,7 @@ Install the library's **peer dependencies** in your app (versions should match y
 
 Follow the Skia, Reanimated, and Gesture Handler install docs for your toolchain (Babel plugin, `GestureHandlerRootView`, etc.).
 
-LiveChart 5.0.0-rc.1 targets `react-native-skia@^3.9.1`, React 19+, and React
+LiveChart 5.0.0-rc.2 targets `react-native-skia@^3.9.1`, React 19+, and React
 Native 0.79+. Graphite requires iOS 15.1+ and Android API 26+ with Vulkan 1.1, and a
 native build. Expo Go does not include this renderer. We checked all 46 demo and
 showcase screens on an iOS simulator and an Android emulator with 16 KB pages.

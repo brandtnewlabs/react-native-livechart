@@ -2,9 +2,9 @@
 
 ## Release and support policy — December 31, 2026
 
-**5.0.0-rc.1** ships under **`next`** with `react-native-skia@^3.9.1`,
+**5.0.0-rc.2** ships under **`next`** with `react-native-skia@^3.9.1`,
 React 19+ and React Native 0.79+. The example pins Skia 3.9.1.
-Stable **4.34.0** remains on **`latest`**.
+Stable **4.34.1** remains on **`latest`**.
 
 Maintain two LiveChart majors under the existing npm package name:
 
@@ -16,7 +16,7 @@ Maintain two LiveChart majors under the existing npm package name:
 PR #466 brought the 5.x library source and tests up to date with 4.34.0.
 Run the [parity check](../scripts/skia3/README.md) against `origin/main`
 before each new candidate. Keep the renderer-specific changes on
-`codex/skia-3-release-preparation`. The [4.x README](https://github.com/brandtnewlabs/react-native-livechart/blob/v4.34.0/README.md)
+`codex/skia-3-release-preparation`. The [4.x README](https://github.com/brandtnewlabs/react-native-livechart/blob/v4.34.1/README.md)
 covers the Shopify renderer.
 
 ### RC.1 native checks
@@ -28,8 +28,13 @@ pan and reset gestures, font checks, GPU snapshots and drawing replay.
 The Android checks also covered switching between TextureView and SurfaceView.
 Physical-device performance remains unverified for this candidate.
 
-Two visual issues remain open, [scrub label overlap](https://github.com/brandtnewlabs/react-native-livechart/issues/468)
+### RC.2 native checks
+
+The iOS 26.5 simulator and Android 17 emulator verified the fixes for
+[scrub label overlap](https://github.com/brandtnewlabs/react-native-livechart/issues/468)
 and [a vertical stroke during fast panning](https://github.com/brandtnewlabs/react-native-livechart/issues/469).
+The timestamp stayed clear of the custom badge during zoom on hold, and
+the rapid-panning test showed a clean line endpoint in both directions.
 
 Each artifact imports one renderer namespace and declares its matching peer.
 Do not install both Skia names in one app: they register the same native module.
@@ -46,7 +51,7 @@ and packed-consumer/native checks before widening the peer range.
    and rejects default `latest` and other mismatched tags. Keep **4.x on
    `latest`** throughout the RC period. Install 4.x with `@4`, the published RC
    with `@next`, or the prepared tarball before publication.
-2. For the RC, push the release commit and `v5.0.0-rc.1` tag from the candidate
+2. For the RC, push the release commit and `v5.0.0-rc.2` tag from the candidate
    branch and create a GitHub **prerelease**, without marking it Latest.
    Run the scoped npm publish dry-run before publishing. Do not merge v5 into
    stable `main` during this preparation.
