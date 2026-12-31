@@ -343,6 +343,8 @@ Morfi market-detail readout with `scrub.seriesTooltip`: a dashed vertical guide,
 a top-centred bucket range, and one pill plus intersection dot for every visible
 series. Close values stack instead of overlapping, wide pills flip to the
 guide's left near the right edge, and hidden legend series are omitted.
+When a pinned reference badge overlaps the time range, the range moves below
+the badge if there is room. This also covers measured custom off-axis tags.
 
 <Note>
   This feature is opt-in and backward compatible. `scrub={true}`,

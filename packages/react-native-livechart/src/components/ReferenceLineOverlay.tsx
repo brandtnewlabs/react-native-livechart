@@ -7,7 +7,8 @@ import {
   Text as SkiaText,
   type SkFont,
 } from "react-native-skia";
-import { useAnimatedReaction, useDerivedValue, type SharedValue } from "react-native-reanimated";
+import { PinnedReferenceBounds } from "../hooks/usePinnedReferenceBounds";
+import { useDerivedValue, type SharedValue } from "react-native-reanimated";
 
 import type { ChartEngineLayout } from "../core/useLiveChartEngine";
 import type { YAxisEntry } from "../draw/grid";
@@ -658,20 +659,4 @@ function ReferenceLineBadgePass({
       </Group>
     </Group>
   );
-}
-
-/** Mount the UI-thread reaction only for charts that need collision bounds. */
-function PinnedReferenceBounds({ read, output }: {
-  read: () => TagRect[];
-  output: SharedValue<TagRect[]>;
-}) {
-  useAnimatedReaction(read, (next) => {
-    const previous = output.get();
-    if (next.length === previous.length && next.every((r, i) => {
-      const p = previous[i];
-      return r.x === p.x && r.y === p.y && r.w === p.w && r.h === p.h;
-    })) return;
-    output.set(next);
-  });
-  return null;
 }

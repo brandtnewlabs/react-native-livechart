@@ -169,6 +169,32 @@ describe("computePerSeriesTooltipLayout", () => {
     },
   ] satisfies SeriesConfig[];
 
+  function scrubWithTags(x: number, tags: { x: number; y: number; w: number; h: number }[], height = 300) {
+    return computePerSeriesTooltipLayout(
+      true, x, 950, visibleSeries, [30, 31, 90], ["blue", "red", "green"],
+      0, 100, padding, 400, height, 1000, formatValue, formatTime, font,
+      tooltipConfig(), tags,
+    ).perSeries!;
+  }
+
+  it("moves the timestamp below intersecting pinned badges and reserves its new row", () => {
+    const tags = [{ x: 14, y: 10, w: 138, h: 28 }, { x: 30, y: 38, w: 100, h: 15 }];
+    const layout = scrubWithTags(15, tags.reverse());
+    const time = layout.timePill!;
+    expect(time.y).toBe(57);
+    expect(time.x).toBeGreaterThanOrEqual(padding.left);
+    expect(time.baselineY - time.y).toBeCloseTo(4 + 9.6);
+    for (const pill of layout.pills) expect(pill.y).toBeGreaterThanOrEqual(time.y + time.h + 4);
+  });
+
+  it("keeps the normal row for a clear guide and never moves outside a short plot", () => {
+    const left = { x: 14, y: 12, w: 125, h: 24 };
+    expect(scrubWithTags(320, [left]).timePill).toEqual(scrubWithTags(320, []).timePill);
+    expect(scrubWithTags(50, [{ ...left, y: 240 }]).timePill?.y).toBe(16);
+    const time = scrubWithTags(50, [left], 82).timePill!;
+    expect(time.y + time.h).toBeLessThanOrEqual(82 - padding.bottom);
+  });
+
   it("stays hidden until scrub or alwaysShow is active", () => {
     const layout = computePerSeriesTooltipLayout(
       false,

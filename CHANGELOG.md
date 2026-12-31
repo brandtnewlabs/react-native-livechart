@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the `LiveChartSeries` scrub timestamp clear of pinned reference badges,
+  including custom off-axis tags ([#468](https://github.com/brandtnewlabs/react-native-livechart/issues/468)).
+
 ## [5.0.0-rc.1] — 2026-12-31
 
 This release brings the Skia 3 preview up to date with LiveChart 4.34.0 (#466).
