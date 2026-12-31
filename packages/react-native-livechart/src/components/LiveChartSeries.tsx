@@ -501,7 +501,11 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
   const markersSV = markers ?? emptyMarkers;
   // RN custom tags report their measured widths here so the Skia connector can
   // start after the native badge instead of the hidden built-in pill.
-  const pinnedReferences = usePinnedReferenceBounds(allRefLines, topLabelCfg, bottomLabelCfg);
+  const avoidPinnedTags = seriesTooltipCfg && !scrubCfg?.hideOverlaysOnScrub;
+  const pinnedReferences = usePinnedReferenceBounds(
+    allRefLines, topLabelCfg, bottomLabelCfg,
+    avoidPinnedTags ? refLineCustom.map((active, i) => active || refLineOffAxisCustom[i]) : undefined,
+  );
   const refLineCustomTagWidths = useSharedValue<number[]>([]);
 
   const skiaFont = useChartSkiaFont(
@@ -681,6 +685,7 @@ function useLiveChartSeriesController(props: LiveChartSeriesProps) {
           font: skiaFont,
           colors: lineColors,
           maxTime: tooltipMaxTime,
+          pinnedBounds: avoidPinnedTags ? pinnedReferences.bounds : undefined,
         }
       : undefined,
     scrubCfg?.clampToPlot ?? false,
@@ -1485,6 +1490,7 @@ function SeriesNativeOverlays({ model }: { model: LiveChartSeriesModel }) {
               padding={effectivePadding}
               formatValue={formatValue}
               tagWidths={refLineCustomTagWidths}
+              pinnedSlots={model.pinnedReferences.customSlots}
             />
           ) : null}
           {renderOffAxisReferenceLine && allRefLines.length > 0 ? (
@@ -1496,6 +1502,7 @@ function SeriesNativeOverlays({ model }: { model: LiveChartSeriesModel }) {
               padding={effectivePadding}
               formatValue={formatValue}
               tagWidths={refLineCustomTagWidths}
+              pinnedSlots={model.pinnedReferences.customSlots}
               offAxisOnly
             />
           ) : null}

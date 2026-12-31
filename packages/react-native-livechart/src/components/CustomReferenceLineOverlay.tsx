@@ -10,7 +10,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import type { CustomTagSizes } from "../hooks/useReferenceTagStack";
-import type { ReferenceTagStack } from "../math/referenceTagStack";
+import { PinnedReferenceBounds } from "../hooks/usePinnedReferenceBounds";
+import type { ReferenceTagStack, TagRect } from "../math/referenceTagStack";
 import type { ChartEngineLayout } from "../core/useLiveChartEngine";
 import type { ChartPadding } from "../draw/line";
 import { computeScrubDotY } from "../hooks/crosshairShared";
@@ -126,6 +127,7 @@ function CustomReferenceLineView({
   tagSizes,
   tagStack,
   measurementKey,
+  pinnedBounds,
   offAxisOnly,
 }: {
   line: ReferenceLine;
@@ -146,6 +148,7 @@ function CustomReferenceLineView({
   tagStack?: SharedValue<ReferenceTagStack>;
   /** Show this custom tag only while its line is pinned above or below the plot. */
   measurementKey: string;
+  pinnedBounds?: SharedValue<TagRect[]>;
   offAxisOnly: boolean;
 }) {
   const staticValue = line.value ?? 0;
@@ -223,7 +226,8 @@ function CustomReferenceLineView({
     accessibilityElementsHidden: !visible.get(),
     importantForAccessibility: visible.get() ? "auto" : "no-hide-descendants",
   }));
-  const animatedStyle = useAnimatedStyle(() => {
+  const readStyle = () => {
+    "worklet";
     const yy = y.get();
     const s = size.get();
     const w = canvasWidth.get();
@@ -237,7 +241,15 @@ function CustomReferenceLineView({
       opacity: visible.get() ? 1 : 0,
       transform: [{ translateX: tx }, { translateY: yy + tagOffsetY.get() - s.height / 2 }],
     };
-  });
+  };
+  const animatedStyle = useAnimatedStyle(readStyle);
+  const readBounds = () => {
+    "worklet";
+    const { width, height } = size.get();
+    if (!visible.get() || inRange.get() || !width || !height) return [];
+    const { transform } = readStyle();
+    return [{ x: transform[0].translateX!, y: transform[1].translateY!, w: width, h: height }];
+  };
 
   const element = render({
     line,
@@ -258,6 +270,7 @@ function CustomReferenceLineView({
       onLayout={onLayout}
       style={[styles.anchor, animatedStyle]}
     >
+      {pinnedBounds && <PinnedReferenceBounds read={readBounds} output={pinnedBounds} />}
       {element}
     </Animated.View>
   );
@@ -283,6 +296,7 @@ export function CustomReferenceLineOverlay({
   tagWidths,
   tagSizes,
   tagStack,
+  pinnedSlots,
   offAxisOnly = false,
 }: {
   lines: ReferenceLine[];
@@ -307,6 +321,7 @@ export function CustomReferenceLineOverlay({
   tagSizes?: SharedValue<CustomTagSizes>;
   tagStack?: SharedValue<ReferenceTagStack>;
   /** Keep the built-in in-range tag and show this RN tag only off-axis. */
+  pinnedSlots?: (SharedValue<TagRect[]> | undefined)[];
   offAxisOnly?: boolean;
 }) {
   const children: React.ReactElement[] = [];
@@ -328,6 +343,7 @@ export function CustomReferenceLineOverlay({
         tagSizes={tagSizes}
         tagStack={tagStack}
         measurementKey={lineKeys[i]}
+        pinnedBounds={pinnedSlots?.[i]}
         offAxisOnly={offAxisOnly}
       />,
     );
