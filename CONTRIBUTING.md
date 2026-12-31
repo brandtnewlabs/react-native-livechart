@@ -12,6 +12,19 @@ This is an npm-workspaces **monorepo**:
 - Root — an **Expo example app** (`app/demo/` screens) that demos the library against its
   `src/` directly
 
+## Keeping 4.x and 5.x aligned
+
+Land shared fixes and features on `main` (4.x). The daily
+[Skia 3 parity check](https://github.com/brandtnewlabs/react-native-livechart/actions/workflows/skia-parity.yml)
+compares library source and tests against the 5.x preview, accounting for
+the renderer differences. Run it manually before preparing another RC.
+
+Follow the [sync guide](https://github.com/brandtnewlabs/react-native-livechart/blob/codex/skia-3-release-preparation/scripts/skia3/README.md)
+to generate and review a patch on the preview branch. Include corresponding
+changes to docs, demos and dependencies in the review. Target the sync PR at
+`codex/skia-3-release-preparation` and validate the Skia 3 build separately.
+The preview stays on npm `next` until a separate release decision.
+
 ## Prerequisites
 
 - **Node.js 26** (matches CI)
