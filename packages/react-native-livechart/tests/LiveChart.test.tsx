@@ -437,6 +437,17 @@ describe("LiveChart", () => {
     await render(<MarkersScrubActionHarness />);
   });
 
+  it("gives scrubAction precedence over scrub.latch", async () => {
+    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair");
+    try {
+      await render(<Harness scrubAction scrub={{ latch: true }} />);
+      expect(crosshair.mock.calls.at(-1)!.at(-1)).toBe(false);
+      expect(crosshair.mock.results.at(-1)!.value.tapGesture).toBeDefined();
+    } finally {
+      crosshair.mockRestore();
+    }
+  });
+
   it("supports scrubAction in candle mode", async () => {
     await render(<CandleHarness scrubAction onScrubAction={jest.fn()} />);
   });

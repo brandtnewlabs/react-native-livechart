@@ -1235,7 +1235,7 @@ export interface ScrubConfig {
    * Fade the annotation overlays — buy/sell **markers** and **reference lines**
    * (both the built-in Skia tags/lines and any custom `renderMarker` /
    * `renderReferenceLine` RN views) — out while scrubbing, so they don't clutter
-   * the crosshair read-out. Reverses on release.
+   * the crosshair read-out. Reverses when the crosshair hides.
    *
    * The fade is driven by the **scrub-active** state (not the crosshair's
    * edge-proximity fade, which would resurface the overlays as the crosshair
@@ -1266,15 +1266,11 @@ export interface ScrubConfig {
    */
   snapToCandles?: boolean;
   /**
-   * Keep the crosshair after the finger lifts, so the reading stays on screen
-   * with nothing covering it, and a tap on the plot clears it. The latched
-   * crosshair holds its **time**, not its pixel: it rides with its candle as
-   * the chart scrolls, and hides itself while that time is outside the visible
-   * window. `onScrub` keeps reporting the held point and sends `null` only on
-   * the dismissing tap. Pair it with `panGestureDelay` so a tap dismisses
-   * rather than re-places the crosshair. Single-series `LiveChart` only; not
-   * combinable with `scrubAction`, whose own reticle owns the tap. Default
-   * `false`.
+   * Keep the crosshair at the selected time after release. Tap the plot to
+   * dismiss it. Panning or zooming the time out of view hides the crosshair
+   * until that time returns. `onScrub` continues reporting changes while
+   * visible and receives `null` when hidden, dismissed or disabled.
+   * Single-series `LiveChart` only. Ignored with `scrubAction`. Default `false`.
    */
   latch?: boolean;
   /**
@@ -3229,6 +3225,8 @@ export interface LiveChartProps extends LiveChartCoreProps {
   renderOverlay?: (ctx: ChartOverlayContext) => ReactElement | null | undefined;
   /**
    * JS-thread callback while scrubbing. Receives `null` when scrub ends.
+   * With `scrub.latch`, updates continue after release while the selection
+   * is visible. Hiding, dismissing or disabling it sends `null`.
    * With `scrub.freeCrosshair`, the point still carries the series value. With
    * `scrub.markers` enabled, includes matching markers and also sends `null`
    * when a valid point becomes unavailable (for example an unpriced gap).

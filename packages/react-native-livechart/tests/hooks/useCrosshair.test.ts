@@ -5,7 +5,7 @@ import { useAnimatedReaction } from "react-native-reanimated";
 import { interpolateAtTime } from "../../src/math/interpolate";
 import { resolveTheme } from "../../src/theme";
 import type { SingleEngineState } from "../../src/core/useLiveChartEngine";
-import type { Marker } from "../../src/types";
+import type { CandlePoint, Marker } from "../../src/types";
 import type { SharedValue } from "react-native-reanimated";
 import { withSharedValueAccessors } from "../support/sharedValueMock";
 import { resolveScrubAction } from "../../src/core/resolveConfig";
@@ -1493,7 +1493,17 @@ describe("buffered line scrub", () => {
 });
 
 describe("latched scrub (scrub.latch)", () => {
-  async function setup(latch = true) {
+  async function setup({
+    latch = true,
+    buffered = false,
+    deferTapHit,
+    chart = { mode: "line", freeCrosshair: true },
+  }: {
+    latch?: boolean;
+    buffered?: boolean;
+    deferTapHit?: (x: number, y: number) => boolean;
+    chart?: Parameters<typeof useCrosshair>[8];
+  } = {}) {
     jest.mocked(useAnimatedReaction).mockClear();
     const engine = makeEngine({
       data: { value: [
@@ -1503,12 +1513,15 @@ describe("latched scrub (scrub.latch)", () => {
     });
     const onScrub = jest.fn();
     const onGestureEnd = jest.fn();
-    const { result } = await renderHook(() => useCrosshair(
-      engine, padding, palette, formatValue, formatTime, font, true,
-      onScrub, undefined, 0, undefined, onGestureEnd, undefined, undefined,
-      undefined, undefined, "side", true, true, 8, 0, undefined, false, false,
-      undefined, undefined, undefined, false, latch,
-    ));
+    const { result, rerender } = await renderHook(
+      ({ enabled, latch }: { enabled: boolean; latch: boolean }) => useCrosshair(
+        engine, padding, palette, formatValue, formatTime, font, enabled,
+        onScrub, chart, 0, undefined, onGestureEnd, undefined, undefined,
+        undefined, deferTapHit, "side", true, true, 8, 0, undefined, false, false,
+        undefined, undefined, undefined, buffered, latch,
+      ),
+      { initialProps: { enabled: true, latch } },
+    );
     const calls = jest.mocked(useAnimatedReaction).mock.calls;
     const [prepareSnapshot, publishSnapshot] = calls[0];
     const [prepareCallback, publishCallback] = calls[calls.length - 2];
@@ -1529,8 +1542,10 @@ describe("latched scrub (scrub.latch)", () => {
       });
       await step();
     };
-    const lift = async () => {
-      await act(async () => { (handlers.onFinalize[0] as () => void)(); });
+    const lift = async (success = true) => {
+      await act(async () => {
+        (handlers.onFinalize[0] as (event: object, ok: boolean) => void)({}, success);
+      });
       await step();
     };
     const tap = async () => {
@@ -1541,7 +1556,7 @@ describe("latched scrub (scrub.latch)", () => {
       await act(async () => { onEnd({ x: 200, y: 120 }, true); });
       await step();
     };
-    return { crosshair, engine, onScrub, onGestureEnd, step, scrubAt, lift, tap };
+    return { crosshair, engine, onScrub, onGestureEnd, step, scrubAt, lift, tap, rerender, result };
   }
 
   it("keeps the crosshair and its selection after the finger lifts", async () => {
@@ -1557,10 +1572,10 @@ describe("latched scrub (scrub.latch)", () => {
   it("reports no finger on a held crosshair, so it doesn't lock other gestures", async () => {
     const view = await setup();
     await view.scrubAt(160);
-    expect(view.crosshair.scrubGestureActive?.get()).toBe(true);
+    expect(view.crosshair.scrubGestureActive.get()).toBe(true);
     await view.lift();
     expect(view.crosshair.scrubActive.get()).toBe(true);
-    expect(view.crosshair.scrubGestureActive?.get()).toBe(false);
+    expect(view.crosshair.scrubGestureActive.get()).toBe(false);
   });
 
   it("holds its time, not its pixel, as the chart scrolls on", async () => {
@@ -1582,8 +1597,10 @@ describe("latched scrub (scrub.latch)", () => {
     await view.step();
     expect(view.crosshair.scrubX.get()).toBe(-1);
     expect(view.crosshair.scrubActive.get()).toBe(false);
+    expect(view.onScrub).toHaveBeenLastCalledWith(null);
     view.engine.timestamp.set(1_700_000_030);
     await view.step();
+    expect(view.onScrub).toHaveBeenLastCalledWith(expect.objectContaining({ x: expect.closeTo(160) }));
     expect(view.crosshair.scrubActive.get()).toBe(true);
     expect(view.crosshair.scrubX.get()).toBeCloseTo(160);
   });
@@ -1598,8 +1615,98 @@ describe("latched scrub (scrub.latch)", () => {
     expect(view.onScrub).toHaveBeenLastCalledWith(null);
   });
 
+  it("leaves axis and interactive overlay taps to their own handlers", async () => {
+    const view = await setup({ deferTapHit: (x) => x === 200 });
+    expect(getLastTapCalls().hitSlop[0]).toEqual({
+      left: -12, right: -80, top: -12, bottom: -28,
+    });
+    await view.scrubAt(160);
+    await view.lift();
+    await view.tap();
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.onScrub).not.toHaveBeenCalledWith(null);
+  });
+
+  it("preserves both guides when the next pan fails to activate", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    view.crosshair.cancelLiveScrub();
+    await view.lift(false);
+    expect(view.crosshair.freeY?.get()).toBe(80);
+    expect(view.crosshair.scrubActive.get()).toBe(true);
+    expect(view.onGestureEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not commit a cancelled scrub or restore a previous selection", async () => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    await view.scrubAt(220);
+    await view.lift(false);
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+    expect(view.onScrub).toHaveBeenLastCalledWith(null);
+    expect(view.onGestureEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { enabled: true, latch: false },
+    { enabled: false, latch: false },
+  ])("clears the external readout when disabled ($enabled, $latch)", async (props) => {
+    const view = await setup();
+    await view.scrubAt(160);
+    await view.lift();
+    await view.rerender(props);
+    expect(view.onScrub).toHaveBeenLastCalledWith(null);
+    await view.rerender({ enabled: true, latch: true });
+    expect(view.result.current.scrubActive.get()).toBe(false);
+  });
+
+  it("does not turn a missing buffered point into a held time", async () => {
+    const view = await setup({ buffered: true });
+    view.engine.timestamp.set(1_700_000_070);
+    await view.scrubAt(160);
+    await view.lift();
+    view.engine.timestamp.set(1_700_000_060);
+    await view.step();
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+  });
+
+  it("hides a held point when buffered data retracts past it", async () => {
+    const view = await setup({ buffered: true });
+    await view.scrubAt(160);
+    await view.lift();
+    const points = view.engine.data.get();
+    view.engine.data.set(points.slice(0, 1));
+    await view.step();
+    expect(view.crosshair.scrubActive.get()).toBe(false);
+    view.engine.data.set(points);
+    await view.step();
+    expect(view.crosshair.scrubX.get()).toBeCloseTo(160);
+  });
+
+  it("keeps reporting updates to the held candle after release", async () => {
+    const candle = { time: 1_700_000_010, open: 10, high: 25, low: 5, close: 15 };
+    const chart = withSharedValueAccessors({
+      candles: { value: [] },
+      liveCandle: { value: candle },
+    }) as unknown as {
+      candles: SharedValue<CandlePoint[]>;
+      liveCandle: SharedValue<CandlePoint | null>;
+    };
+    const view = await setup({ chart: { mode: "candle", candleWidthSecs: 10, ...chart } });
+    await view.scrubAt(160);
+    await view.lift();
+    chart.liveCandle.set({ ...candle, close: 20 });
+    view.engine.timestamp.set(1_700_000_035);
+    await view.step();
+    expect(view.onScrub).toHaveBeenLastCalledWith(expect.objectContaining({
+      value: 20, candle: { ...candle, close: 20 },
+    }));
+  });
+
   it("ends the scrub on lift and builds no tap gesture when latching is off", async () => {
-    const view = await setup(false);
+    const view = await setup({ latch: false });
     await view.scrubAt(160);
     await view.lift();
     expect(view.crosshair.scrubActive.get()).toBe(false);

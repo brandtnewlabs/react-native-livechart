@@ -62,9 +62,8 @@ resumes its selection if recorded data re-enters the window. Candle mode and
 
 ## Keep the crosshair after the lift (`latch`)
 
-By default the crosshair lives as long as the touch: lift the finger and the reading goes with
-it, so you read the chart with your hand covering it. Set `latch` to keep the crosshair where
-the scrub ended and clear it with a tap:
+Set `latch: true` to keep the crosshair, tooltip and dimming visible after you lift
+your finger. Tap the plot to clear the reading or scrub again to replace it.
 
 ```tsx
 <LiveChart
@@ -78,20 +77,21 @@ the scrub ended and clear it with a tap:
 />
 ```
 
-- The latch holds the scrubbed **time**, not the pixel under the finger. The crosshair rides
-  with its candle as the chart scrolls on, instead of sliding onto the next one every interval.
-- A held crosshair doesn't lock `timeScroll` the way a live scrub does: drag to pan and it moves
-  with its candle.
-- While the held time is outside the visible window the crosshair hides itself and the latch
-  stays: pan or zoom back and the same reading returns.
-- `onScrub` keeps reporting the held point, and receives `null` on the tap that clears it.
-  `onGestureEnd` still fires when the finger lifts.
-- Pair it with `panGestureDelay` (or `timeScroll`, which already holds to scrub) so a tap
-  dismisses the crosshair rather than placing a new one.
-- A `renderTooltip` tooltip, the trailing dim and `hideOverlaysOnScrub` all stay up with the
-  latched crosshair, so the readout is the one thing on screen.
-- Single-series `LiveChart` only. `scrubAction`'s reticle owns the tap, so `latch` is ignored
-  on a chart that enables both. Defaults to `false`.
+The crosshair follows the selected time as the chart scrolls. You can still pan
+with `timeScroll` or pinch to zoom. If the time leaves the visible window, the
+crosshair hides. Pan or zoom back to see the same reading again.
+
+- `onGestureEnd` fires when you lift your finger. `onScrub` continues to report
+  changes to the selected point, including updates to a forming candle.
+- `onScrub` receives `null` when you dismiss the reading, disable latching or
+  scrubbing, or the selected time leaves the window. Updates resume if the
+  held time comes back into view.
+- `panGestureDelay` is optional. Set it to require a hold before scrubbing.
+  A tap clears a held reading even with the default delay of zero.
+- Custom tooltips and `hideOverlaysOnScrub` follow the visible crosshair.
+
+`latch` defaults to `false` and applies only to single-series `LiveChart`.
+If you enable `scrubAction`, its reticle takes precedence and `latch` is ignored.
 
 The example app's **Scrubbing** screen includes a **Latch (tap to clear)** switch.
 

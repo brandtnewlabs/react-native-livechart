@@ -360,6 +360,10 @@ not expand the automatic Y range. See [Hiding off-screen pills](/guides/referenc
 ## Scrubbing
 
 <ParamField body="scrub" type="boolean | ScrubConfig" default="true">
+  Set `latch: true` to hold the crosshair at the selected time after release.
+  Tap the plot to dismiss it. Defaults to `false` and is ignored with `scrubAction`.
+  See [Keep the crosshair after the lift](/guides/scrubbing#keep-the-crosshair-after-the-lift-latch).
+
   Set `markers: true` (or `{ radius: 24 }`) to include marker details in
   `renderTooltip` and `onScrub`. Off by default. See
   [Inspecting markers while scrubbing](/guides/markers-and-trades#inspecting-markers-while-scrubbing).
@@ -380,6 +384,9 @@ not expand the automatic Y range. See [Hiding off-screen pills](/guides/referenc
 
 <ParamField body="onScrub" type="(point: ScrubPoint | null) => void">
   Fires on the JS thread while scrubbing and receives `null` when it ends.
+  With `scrub.latch`, updates continue after release. Dismissing or disabling
+  the latch sends `null`. If the held time moves off screen, the callback
+  receives `null` and resumes reporting when that time returns.
   With `freeCrosshair`, `point.value` still reports the selected series value. With
   `scrub.markers` enabled, `point.markers` contains all timestamp matches,
   including `data`, or `[]` when none match. Omitted when disabled. Marker

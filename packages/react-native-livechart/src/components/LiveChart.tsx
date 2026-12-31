@@ -992,8 +992,6 @@ function composeLiveChartRootGesture({
   markersActive,
   refPressActive,
   refDragEnabled,
-  scrubActionActive,
-  scrubLatchActive,
   timeScrollEnabled,
   scrollGestureMode,
   zoomEnabled,
@@ -1008,17 +1006,13 @@ function composeLiveChartRootGesture({
   markersActive: boolean;
   refPressActive: boolean;
   refDragEnabled: boolean;
-  scrubActionActive: boolean;
-  /** `scrub.latch`: the tap that clears a held crosshair needs the Tap gesture. */
-  scrubLatchActive: boolean;
   timeScrollEnabled: boolean;
   scrollGestureMode: "holdToScrub" | "axisDrag";
   zoomEnabled: boolean;
 }) {
-  const baseGesture =
-    (scrubActionActive || scrubLatchActive) && crosshairTapGesture
-      ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
-      : crosshairGesture;
+  const baseGesture = crosshairTapGesture
+    ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
+    : crosshairGesture;
   const overlayTaps = [
     markersActive ? markerTapGesture : null,
     refPressActive ? refLineTapGesture : null,
@@ -2271,10 +2265,7 @@ function useLiveChartController({
     const src = isCandle ? candlesEngine.get() : lineEngineData.get();
     return src.length > 0 ? src[0].time : engine.liveEdge.get();
   });
-  const clearCrosshair = useCallback(() => {
-    "worklet";
-    crosshairScrubActive.set(false);
-  }, [crosshairScrubActive]);
+  const clearCrosshair = crosshair.cancelLiveScrub;
   const panScrollGesture = usePanScroll({
     engine,
     padding: effectivePadding,
@@ -2342,7 +2333,7 @@ function useLiveChartController({
     onReachStart,
   });
 
-  // Scrub-action composes a Tap (place/move the reticle, press the badge, dismiss)
+  // Scrub-action and latch both compose a Tap (reticle actions or dismissal)
   // ahead of the pan via Exclusive, so a tap is tried first and only becomes a
   // drag (live-scrub, or lock-adjust once placed) if the finger moves. `Exclusive`
   // (not `Race`) prevents a jittery tap from being swallowed by the pan.
@@ -2359,8 +2350,6 @@ function useLiveChartController({
     markersActive,
     refPressActive,
     refDragEnabled,
-    scrubActionActive: scrubActionCfg !== null,
-    scrubLatchActive: crosshairSettings.latch,
     timeScrollEnabled,
     scrollGestureMode,
     zoomEnabled,
@@ -2376,8 +2365,6 @@ function useLiveChartController({
     refLineTapGesture,
     refPressActive,
     scrollGestureMode,
-    scrubActionCfg,
-    crosshairSettings.latch,
     timeScrollEnabled,
     zoomEnabled,
   ]);
