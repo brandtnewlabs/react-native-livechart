@@ -8,7 +8,7 @@ import {
 
 import { LoadingOverlay } from "../../src/components/LoadingOverlay";
 import type {
-  ChartEngineEdge,
+  ChartEngineReturnToLive,
   ChartEngineScroll,
   EngineState,
   SingleEngineState,
@@ -225,7 +225,7 @@ describe("loading squiggle clock", () => {
       },
       value: { value: 1 },
       displayValue: { value: 1 },
-      edgeValue: { value: 1 },
+      returnT: { value: 1 },
       viewEnd: { value: null },
       displayMin: { value: 0 },
       displayMax: { value: 2 },
@@ -233,7 +233,7 @@ describe("loading squiggle clock", () => {
       canvasWidth: { value: 200 },
       canvasHeight: { value: 120 },
       timestamp: { value: PINNED_ENGINE_SECONDS },
-    }) as unknown as SingleEngineState & ChartEngineScroll & ChartEngineEdge;
+    }) as unknown as SingleEngineState & ChartEngineScroll & Pick<ChartEngineReturnToLive, "returnT">;
     await renderHook(() => {
       const morphT = useSharedValue(0.5);
       return useChartPaths(engine, DEFAULT_PADDING, morphT);
