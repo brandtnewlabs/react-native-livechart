@@ -1235,7 +1235,7 @@ export interface ScrubConfig {
    * Fade the annotation overlays — buy/sell **markers** and **reference lines**
    * (both the built-in Skia tags/lines and any custom `renderMarker` /
    * `renderReferenceLine` RN views) — out while scrubbing, so they don't clutter
-   * the crosshair read-out. Reverses on release.
+   * the crosshair read-out. Reverses when the crosshair hides.
    *
    * The fade is driven by the **scrub-active** state (not the crosshair's
    * edge-proximity fade, which would resurface the overlays as the crosshair
@@ -1265,6 +1265,14 @@ export interface ScrubConfig {
    * candles keeps the raw finger X; no effect in line mode. Default `false`.
    */
   snapToCandles?: boolean;
+  /**
+   * Keep the crosshair at the selected time after release. Tap the plot to
+   * dismiss it. Panning or zooming the time out of view hides the crosshair
+   * until that time returns. `onScrub` continues reporting changes while
+   * visible and receives `null` when hidden, dismissed or disabled.
+   * Single-series `LiveChart` only. Ignored with `scrubAction`. Default `false`.
+   */
+  latch?: boolean;
   /**
    * Free X/Y crosshair. While scrubbing, a horizontal line follows the
    * finger's Y with a price pill in the price-axis gutter (the price at that
@@ -3217,6 +3225,8 @@ export interface LiveChartProps extends LiveChartCoreProps {
   renderOverlay?: (ctx: ChartOverlayContext) => ReactElement | null | undefined;
   /**
    * JS-thread callback while scrubbing. Receives `null` when scrub ends.
+   * With `scrub.latch`, updates continue after release while the selection
+   * is visible. Hiding, dismissing or disabling it sends `null`.
    * With `scrub.freeCrosshair`, the point still carries the series value. With
    * `scrub.markers` enabled, includes matching markers and also sends `null`
    * when a valid point becomes unavailable (for example an unpriced gap).

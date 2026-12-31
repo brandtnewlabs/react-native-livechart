@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Set `scrub.latch` on `LiveChart` to keep the crosshair at the selected time
+  after release. Tap the plot to clear it. The crosshair follows the chart
+  as it scrolls and hides while the time is off screen. `onScrub` reports
+  changes while visible and sends `null` when hidden, dismissed or disabled.
+  Defaults to `false` and is ignored with `scrubAction`.
+
 ## [4.33.0] — 2026-12-03
 
 ### Added

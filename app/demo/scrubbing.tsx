@@ -271,6 +271,8 @@ type CrosshairControlsProps = {
   setCrosshairLineCap: Dispatch<SetStateAction<CrosshairLineCapChoice>>;
   holdToScrub: boolean;
   setHoldToScrub: Dispatch<SetStateAction<boolean>>;
+  latch: boolean;
+  setLatch: Dispatch<SetStateAction<boolean>>;
   clampToPlot: boolean;
   setClampToPlot: Dispatch<SetStateAction<boolean>>;
   hideOverlays: boolean;
@@ -326,6 +328,11 @@ function CrosshairControls(props: CrosshairControlsProps) {
           onChange={props.setHoldToScrub}
         />
         <ToggleChip
+          label="Latch (tap to clear)"
+          value={props.latch}
+          onChange={props.setLatch}
+        />
+        <ToggleChip
           label="Clamp to plot"
           value={props.clampToPlot}
           onChange={props.setClampToPlot}
@@ -361,6 +368,7 @@ type ScrubSettings = {
   crosshairLineCap: CrosshairLineCapChoice;
   styledTooltip: boolean;
   freeCrosshair: boolean;
+  latch: boolean;
 };
 
 function resolveScrub(settings: ScrubSettings): ScrubConfig | boolean {
@@ -371,6 +379,7 @@ function resolveScrub(settings: ScrubSettings): ScrubConfig | boolean {
     dimOpacity: settings.dimOpacity,
     panGestureDelay: settings.panGestureDelay,
     clampToPlot: settings.clampToPlot,
+    latch: settings.latch,
     hideOverlaysOnScrub: settings.hideOverlays,
     tooltipPlacement: settings.tooltipPlacement,
     tooltipMargin: settings.tooltipMargin,
@@ -431,6 +440,9 @@ export default function ScrubbingScreen() {
   const [dimOpacity, setDimOpacity] = useState(0.3);
   const [dotMode, setDotMode] = useState<DotMode>("default");
   const [holdToScrub, setHoldToScrub] = useState(false);
+  // Hold the crosshair at its time after the finger lifts; a tap clears it
+  // (scrub.latch). Pairs with hold-to-scrub so a tap only dismisses.
+  const [latch, setLatch] = useState(false);
   const [clampToPlot, setClampToPlot] = useState(true);
   // Fade markers + reference lines out while scrubbing (scrub.hideOverlaysOnScrub).
   const [hideOverlays, setHideOverlays] = useState(true);
@@ -517,6 +529,7 @@ export default function ScrubbingScreen() {
     crosshairLineCap,
     styledTooltip,
     freeCrosshair,
+    latch,
   });
 
   // The `boolean | SelectionDotConfig` idiom: `true` = built-in dot, `false` =
@@ -624,6 +637,8 @@ export default function ScrubbingScreen() {
         setCrosshairLineCap={setCrosshairLineCap}
         holdToScrub={holdToScrub}
         setHoldToScrub={setHoldToScrub}
+        latch={latch}
+        setLatch={setLatch}
         clampToPlot={clampToPlot}
         setClampToPlot={setClampToPlot}
         hideOverlays={hideOverlays}

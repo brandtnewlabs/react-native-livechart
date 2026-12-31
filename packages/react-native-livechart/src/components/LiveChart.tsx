@@ -992,7 +992,6 @@ function composeLiveChartRootGesture({
   markersActive,
   refPressActive,
   refDragEnabled,
-  scrubActionActive,
   timeScrollEnabled,
   scrollGestureMode,
   zoomEnabled,
@@ -1007,15 +1006,13 @@ function composeLiveChartRootGesture({
   markersActive: boolean;
   refPressActive: boolean;
   refDragEnabled: boolean;
-  scrubActionActive: boolean;
   timeScrollEnabled: boolean;
   scrollGestureMode: "holdToScrub" | "axisDrag";
   zoomEnabled: boolean;
 }) {
-  const baseGesture =
-    scrubActionActive && crosshairTapGesture
-      ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
-      : crosshairGesture;
+  const baseGesture = crosshairTapGesture
+    ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
+    : crosshairGesture;
   const overlayTaps = [
     markersActive ? markerTapGesture : null,
     refPressActive ? refLineTapGesture : null,
@@ -1190,6 +1187,9 @@ function resolveCrosshairControllerSettings({
         : 0,
     clampToPlot: scrubCfg?.clampToPlot ?? false,
     snapToCandles: scrubCfg?.snapToCandles ?? false,
+    // Scrub-action's own reticle owns the tap, so the two latches can't share
+    // a chart. Scrub-action wins where both are asked for.
+    latch: (scrubCfg?.latch ?? false) && scrubActionCfg === null,
   };
 }
 
@@ -2228,6 +2228,7 @@ function useLiveChartController({
     resolveScrubMarkerOptions(scrubCfg, markersSV),
     axisScaleActive,
     shouldOmitTipBeyondData,
+    crosshairSettings.latch,
   );
 
   // The locked badge may overlap both the Y-axis gutter and the time ruler.
@@ -2247,6 +2248,7 @@ function useLiveChartController({
   // object (which holds a non-serializable `gesture`), throwing
   // "[Worklets] Cannot copy value of type `PanGesture`" on worklets >=0.10.
   const crosshairScrubActive = crosshair.scrubActive;
+  const crosshairScrubGestureActive = crosshair.scrubGestureActive;
   const wakeEngine = engine.wake;
   useAnimatedReaction(
     () => crosshairScrubActive.get(),
@@ -2263,10 +2265,7 @@ function useLiveChartController({
     const src = isCandle ? candlesEngine.get() : lineEngineData.get();
     return src.length > 0 ? src[0].time : engine.liveEdge.get();
   });
-  const clearCrosshair = useCallback(() => {
-    "worklet";
-    crosshairScrubActive.set(false);
-  }, [crosshairScrubActive]);
+  const clearCrosshair = crosshair.cancelLiveScrub;
   const panScrollGesture = usePanScroll({
     engine,
     padding: effectivePadding,
@@ -2278,8 +2277,10 @@ function useLiveChartController({
     fling: timeScrollFling,
     scrollActive,
     // Once a scrub is engaged the chart is locked: scrolling goes inert so the
-    // finger only moves the price indicator across a fixed window.
-    scrubActive: crosshairScrubActive,
+    // finger only moves the price indicator across a fixed window. A latched
+    // crosshair has no finger on it, so it must not hold the lock: the chart
+    // scrolls and the held crosshair rides with its candle.
+    scrubActive: crosshairScrubGestureActive,
     // Clear any live crosshair when a scroll drag takes over.
     onScrollStart: clearCrosshair,
     // Vertical drags pan the price window once armed (see `priceScroll`).
@@ -2332,7 +2333,7 @@ function useLiveChartController({
     onReachStart,
   });
 
-  // Scrub-action composes a Tap (place/move the reticle, press the badge, dismiss)
+  // Scrub-action and latch both compose a Tap (reticle actions or dismissal)
   // ahead of the pan via Exclusive, so a tap is tried first and only becomes a
   // drag (live-scrub, or lock-adjust once placed) if the finger moves. `Exclusive`
   // (not `Race`) prevents a jittery tap from being swallowed by the pan.
@@ -2349,7 +2350,6 @@ function useLiveChartController({
     markersActive,
     refPressActive,
     refDragEnabled,
-    scrubActionActive: scrubActionCfg !== null,
     timeScrollEnabled,
     scrollGestureMode,
     zoomEnabled,
@@ -2365,7 +2365,6 @@ function useLiveChartController({
     refLineTapGesture,
     refPressActive,
     scrollGestureMode,
-    scrubActionCfg,
     timeScrollEnabled,
     zoomEnabled,
   ]);

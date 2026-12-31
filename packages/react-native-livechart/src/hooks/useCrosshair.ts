@@ -1,5 +1,5 @@
 import { type SkFont } from "@shopify/react-native-skia";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import {
   useAnimatedReaction,
@@ -223,7 +223,17 @@ export function useCrosshair(
   axisScaleActive?: SharedValue<boolean>,
   /** Buffered line charts must not expose synthetic prices in future space. */
   shouldClampToLatestPoint = false,
-): CrosshairState & { hitTestActionBadge: (x: number, y: number) => boolean } {
+  /**
+   * Hold the crosshair at its scrubbed time once the finger lifts, until a tap
+   * clears it (`scrub.latch`). Plain scrub only; scrub-action owns the tap.
+   */
+  latch = false,
+): CrosshairState & {
+  hitTestActionBadge: (x: number, y: number) => boolean;
+  /** Only a finger on the chart should block scrolling. */
+  scrubGestureActive: SharedValue<boolean>;
+  cancelLiveScrub: () => void;
+} {
   // Config objects may be recreated without changing the plot geometry. Keep
   // worklet closures and gestures stable until an actual inset changes.
   const { top, right, bottom, left } = paddingInput;
@@ -233,6 +243,10 @@ export function useCrosshair(
   );
   const scrubPointerX = useSharedValue(-1);
   const scrubPointerY = useSharedValue(-1);
+  // `scrub.latch`: the time the crosshair is held at after the finger lifts, or
+  // -1 when nothing is held. Time, not pixels — the held reading belongs to its
+  // candle, which keeps moving left as the chart scrolls.
+  const latchedTime = useSharedValue(-1);
   const hasFreeCrosshair = chartOpts?.freeCrosshair ?? false;
   const scrubGestureActive = useSharedValue(false);
   // Tracks whether the active scrub phase actually began, so a tap that never
@@ -292,31 +306,82 @@ export function useCrosshair(
     clampToPlot,
   );
 
-  // Keep the pointer separate so a held scrub follows new data and viewport changes.
-  const scrubX = useDerivedValue(() => {
-    const x = scrubPointerX.get();
+  // Finalization can run before the last pointer update reaches a derived
+  // value. Read the same clamped position directly in both worklets.
+  const {
+    data: dataSV,
+    canvasWidth: canvasWidthSV,
+    canvasHeight: canvasHeightSV,
+    displayMin: displayMinSV,
+    displayMax: displayMaxSV,
+    timestamp: timestampSV,
+    displayWindow: displayWindowSV,
+  } = engine;
+  const resolvePointerX = useCallback((x: number) => {
+    "worklet";
     if (!shouldClampToLatestPoint || isCandleMode || hasScrubAction || x < 0) {
       return x;
     }
-    const points = engine.data.get();
+    const points = dataSV.get();
     const last = points[points.length - 1];
-    const windowSecs = engine.displayWindow.get();
-    const chartWidth = engine.canvasWidth.get() - padding.left - padding.right;
+    const windowSecs = displayWindowSV.get();
+    const chartWidth = canvasWidthSV.get() - padding.left - padding.right;
     if (!last || windowSecs <= 0 || chartWidth <= 0) {
       return -1;
     }
-    const startTime = engine.timestamp.get() - windowSecs;
+    const startTime = timestampSV.get() - windowSecs;
     // There is no recorded price to select in an entirely future window.
     if (last.time < startTime) return -1;
     const latestX = padding.left + ((last.time - startTime) / windowSecs) * chartWidth;
     return Math.min(x, latestX);
+  }, [
+    shouldClampToLatestPoint,
+    isCandleMode,
+    hasScrubAction,
+    dataSV,
+    displayWindowSV,
+    timestampSV,
+    canvasWidthSV,
+    padding,
+  ]);
+
+  const scrubX = useDerivedValue(() => {
+    if (latch && !scrubGestureActive.get()) {
+      const held = latchedTime.get();
+      if (held < 0) return -1;
+      if (shouldClampToLatestPoint && !isCandleMode) {
+        const points = dataSV.get();
+        const last = points[points.length - 1];
+        if (!last || held > last.time) return -1;
+      }
+      const windowSecs = displayWindowSV.get();
+      const chartWidth =
+        canvasWidthSV.get() - padding.left - padding.right;
+      if (windowSecs <= 0 || chartWidth <= 0) return -1;
+      const startTime = timestampSV.get() - windowSecs;
+      const heldX =
+        padding.left + ((held - startTime) / windowSecs) * chartWidth;
+      // Scrolled out of view: hide the crosshair but keep the latch, so panning
+      // or zooming back brings the same reading home.
+      return heldX < padding.left || heldX > padding.left + chartWidth
+        ? -1
+        : heldX;
+    }
+    return resolvePointerX(scrubPointerX.get());
   });
   // Preserve the gesture while hiding an unavailable selection. It can become
   // visible again without another touch when data or the viewport moves back.
-  const scrubActive = useDerivedValue(() =>
-    scrubGestureActive.get() &&
-    (!shouldClampToLatestPoint || isCandleMode || hasScrubAction || scrubX.get() >= 0),
-  );
+  const scrubActive = useDerivedValue(() => {
+    // A latched crosshair is active without a finger, and only while its held
+    // time is on screen.
+    if (!scrubGestureActive.get()) return latch && scrubX.get() >= 0;
+    return (
+      !shouldClampToLatestPoint ||
+      isCandleMode ||
+      hasScrubAction ||
+      scrubX.get() >= 0
+    );
+  });
 
   // Monospace advance width, measured once per render (not per scrub frame) so
   // the tooltip layout worklet can size text by character count instead of a
@@ -340,14 +405,17 @@ export function useCrosshair(
       const x = scrubX.get();
       const canvasWidth = engine.canvasWidth.get();
       const canvasHeight = engine.canvasHeight.get();
-      const time = computeScrubTime(
-        active,
-        x,
-        padding,
-        canvasWidth,
-        engine.timestamp.get(),
-        engine.displayWindow.get(),
-      );
+      // Avoid rounding a held timestamp through pixels across a candle boundary.
+      const time = active && latch && !scrubGestureActive.get()
+        ? latchedTime.get()
+        : computeScrubTime(
+            active,
+            x,
+            padding,
+            canvasWidth,
+            engine.timestamp.get(),
+            engine.displayWindow.get(),
+          );
       const candle =
         isCandleMode && candlesSV && active && time >= 0
           ? pickCandleAtTime(
@@ -651,11 +719,22 @@ export function useCrosshair(
   const hasOnGestureStart = onGestureStart != null;
   const hasOnGestureEnd = onGestureEnd != null;
 
+  // Scroll, zoom and axis gestures may interrupt a finger scrub. A held
+  // reading follows the viewport and must survive those gestures.
+  const cancelLiveScrub = useCallback(() => {
+    "worklet";
+    if (!scrubGestureActive.get()) return;
+    scrubGestureActive.set(false);
+    scrubPointerY.set(-1);
+    if (hasOnScrub) scheduleOnRN(handleScrubEnd);
+  }, [scrubGestureActive, scrubPointerY, hasOnScrub, handleScrubEnd]);
+
   useAnimatedReaction(
     () => {
       "worklet";
       if (!hasOnScrub) return "__idle__";
-      if (!scrubGestureActive.get()) return "__inactive__";
+      if (!scrubGestureActive.get() && !(latch && latchedTime.get() >= 0))
+        return "__inactive__";
       if (!scrubActive.get()) return "__unavailable__";
       const time = scrubTime.get();
       const val = scrubValue.get();
@@ -747,14 +826,6 @@ export function useCrosshair(
       ? SCRUB_ACTION_PRESS_HOLD_MS
       : panGestureDelay;
 
-  const {
-    canvasWidth: canvasWidthSV,
-    canvasHeight: canvasHeightSV,
-    displayMin: displayMinSV,
-    displayMax: displayMaxSV,
-    timestamp: timestampSV,
-    displayWindow: displayWindowSV,
-  } = engine;
   const { gesture, tapGesture } = useMemo(() => {
     // `scrub.snapToCandles`: quantize the scrub X to the hovered candle's center
     // before it enters `scrubX`, so the crosshair — and everything derived from
@@ -887,6 +958,7 @@ export function useCrosshair(
             deferTapHit(downX.get(), downY.get())
           )
             return;
+          if (latch) latchedTime.set(-1);
           if (hasFreeCrosshair) {
             scrubPointerY.set(
               clampPlotY(e.y, padding.top, canvasHeightSV.get(), padding.bottom),
@@ -949,15 +1021,31 @@ export function useCrosshair(
         },
       )
       .onFinalize(
-        /* istanbul ignore next */ () => {
+        /* istanbul ignore next */ (_event, success) => {
           "worklet";
           resetDelayedPanGuard(fingerDown, panActivated, holdBroken);
-          // A lock-adjust drag leaves the reticle in place. End the gesture even
-          // when its visible selection is hidden outside the recorded window.
-          scrubPointerY.set(-1);
+          // Failed recognizers also finalize during scroll and tap. Only an
+          // active scrub that ended successfully can place a new reading.
           if (scrubGestureActive.get()) {
-            scrubGestureActive.set(false);
-            if (hasOnScrub) scheduleOnRN(handleScrubEnd);
+            const x = latch && success
+              ? resolvePointerX(scrubPointerX.get())
+              : -1;
+            const held = x >= 0
+              ? computeScrubTime(
+                  true,
+                  x,
+                  padding,
+                  canvasWidthSV.get(),
+                  timestampSV.get(),
+                  displayWindowSV.get(),
+                )
+              : -1;
+            if (held >= 0) {
+              latchedTime.set(held);
+              scrubGestureActive.set(false);
+            } else {
+              cancelLiveScrub();
+            }
           }
           if (gestureStarted.get()) {
             gestureStarted.set(false);
@@ -996,7 +1084,6 @@ export function useCrosshair(
 
     // Tap: place/move the reticle, press the action badge, or dismiss the lock.
     // Composed ahead of the pan by the controller, so a tap is never swallowed.
-    // Built only in scrub-action mode (the plain-scrub path never constructs a Tap).
     /* istanbul ignore next -- gesture worklet runs on the UI thread, not in Jest */
     const handleActionTap = (e: { x: number; y: number }, success: boolean) => {
       "worklet";
@@ -1060,19 +1147,37 @@ export function useCrosshair(
       lockActive.set(true);
     };
 
-    let tapGesture = hasScrubAction
+    /* istanbul ignore next -- gesture worklet runs on the UI thread */
+    const handleLatchTap = (e: { x: number; y: number }, success: boolean) => {
+      "worklet";
+      if (!enabled || !success || latchedTime.get() < 0) return;
+      if (deferTapHit?.(e.x, e.y)) return;
+      latchedTime.set(-1);
+      scrubPointerX.set(-1);
+      scrubPointerY.set(-1);
+      if (hasOnScrub) scheduleOnRN(handleScrubEnd);
+    };
+
+    let tapGesture = hasScrubAction || latch
       ? Gesture.Tap()
           .maxDuration(250)
           .maxDistance(SCRUB_ACTION_TAP_SLOP)
-          .onEnd(handleActionTap)
+          .onEnd(hasScrubAction ? handleActionTap : handleLatchTap)
       : undefined;
-    // Keep the bottom axis scroll-only. Do not apply horizontal plot bounds here:
-    // the action badge is intentionally tappable in the right gutter.
-    const tapHitSlop = resolveScrubHitSlop(padding, false, scrubBottomExclude);
+    // The action badge lives in the gutter. Only the latch is plot-only.
+    const tapHitSlop = latch
+      ? {
+          left: -padding.left,
+          right: -padding.right,
+          top: -padding.top,
+          bottom: -Math.max(padding.bottom, scrubBottomExclude),
+        }
+      : resolveScrubHitSlop(padding, false, scrubBottomExclude);
     if (tapGesture && tapHitSlop) tapGesture = tapGesture.hitSlop(tapHitSlop);
     return { gesture, tapGesture };
   }, [
     axisScaleActive,
+    cancelLiveScrub,
     candleWidthSecs,
     candlesSV,
     canvasHeightSV,
@@ -1104,6 +1209,8 @@ export function useCrosshair(
     hitTestActionBadge,
     holdBroken,
     isCandleMode,
+    latch,
+    latchedTime,
     liveCandleSV,
     lockActive,
     lockCandle,
@@ -1115,6 +1222,7 @@ export function useCrosshair(
     longPressMs,
     padding,
     panActivated,
+    resolvePointerX,
     scrollActiveSV,
     scrubGestureActive,
     scrubBottomExclude,
@@ -1124,10 +1232,25 @@ export function useCrosshair(
     timestampSV,
   ]);
 
+  // Only synchronize with the UI thread when the feature is switched off.
+  const canLatch = enabled && latch;
+  const wasEnabled = useRef(canLatch);
+  useEffect(() => {
+    const disabled = wasEnabled.current && !canLatch;
+    wasEnabled.current = canLatch;
+    if (!disabled || latchedTime.get() < 0) return;
+    latchedTime.set(-1);
+    scrubPointerX.set(-1);
+    scrubPointerY.set(-1);
+    handleScrubEnd();
+  }, [canLatch, latchedTime, scrubPointerX, scrubPointerY, handleScrubEnd]);
+
   return {
     scrubMarkers,
     scrubX,
     scrubActive,
+    scrubGestureActive,
+    cancelLiveScrub,
     scrubTime,
     scrubValue,
     scrubCandle,

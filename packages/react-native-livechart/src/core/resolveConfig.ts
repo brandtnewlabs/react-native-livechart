@@ -254,6 +254,8 @@ export interface ResolvedScrubConfig {
   clampToPlot: boolean;
   /** Candle mode: quantize the scrub X to the hovered candle's center. */
   snapToCandles: boolean;
+  /** Hold the crosshair at its scrubbed time after the finger lifts. */
+  latch: boolean;
   /** Free X/Y crosshair; null keeps the vertical-only crosshair. */
   freeCrosshair: { formatTime: ((time: number) => string) | undefined } | null;
 }
@@ -1111,6 +1113,7 @@ const SCRUB_DEFAULTS: ResolvedScrubConfig = {
   hideOverlaysOnScrub: false,
   clampToPlot: false,
   snapToCandles: false,
+  latch: false,
   freeCrosshair: null,
 };
 
