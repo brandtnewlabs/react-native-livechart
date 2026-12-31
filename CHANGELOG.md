@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.34.0] — 2026-12-31
+
 ### Added
 
 - Set `collision.backgroundRadius` and `collision.backgroundPaddingX` on
@@ -2007,6 +2009,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[4.34.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.34.0
 [4.33.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.33.0
 [4.32.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.32.0
 [4.31.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.31.1
