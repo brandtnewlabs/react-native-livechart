@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bring the stable 4.x changes through #464 to the Skia 3 branch. Both charts
+  support `windowBufferSeconds`, `ReferenceLine.offAxis` and
+  extrema label collision controls including background radius and padding.
+- `LiveChart` supports `areaDots.fade`, `scrub.freeCrosshair` and `scrub.latch`.
+  `LiveChartSeries.timeHorizon` reveals future time while scrubbing.
+
+### Fixed
+
+- Keep marker sprite and transform counts aligned during redraws (#463).
+- Bring over the stable fixes for plot clipping, overlay visibility, static
+  charts, historical paging, range notifications and order badge taps.
+
 ## [5.0.0-rc.0] — 2026-11-04
 
 Released under `next` with Skia 3.9.1 and the full 4.30.2 baseline.

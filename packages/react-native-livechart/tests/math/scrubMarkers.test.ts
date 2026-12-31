@@ -16,6 +16,15 @@ describe("scrub marker matching", () => {
     expect(matchScrubMarkers(markers, narrow).map((m) => m.time)).toEqual([142, 150, 158]);
   });
 
+  it("excludes buffered series anchors within the scrub radius until the head reaches them", () => {
+    const markers = [
+      { ...marker(151, "sample"), seriesId: "s" },
+      { ...marker(151, "event"), seriesId: "s", value: 20 },
+    ];
+    expect(matchScrubMarkers(markers, lineRange(), 150)).toEqual([markers[1]]);
+    expect(matchScrubMarkers(markers, lineRange(), 151)).toEqual(markers);
+  });
+
   it("returns all co-located trades in input order, preserving metadata", () => {
     const markers = [
       { ...marker(150, "sell"), data: { quantity: 2 }, side: "above" as const },

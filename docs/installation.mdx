@@ -6,76 +6,34 @@ description: "Install react-native-livechart and configure its peer dependencies
 
 ## Install
 
-<Note>
-  **Stable 4.x is the default.** LiveChart **5.0.0-rc.0** is available under
-  `next` for testing the new Skia renderer. Both lines include the 4.30.2 APIs
-  and fixes; compatible fixes continue on 4.x.
-</Note>
+Choose the release line that matches your renderer. **Stable 4.x remains the default**;
+**5.0.0-rc.0 is available for testing under `next`**.
 
-| Release line | Installation | Renderer |
+| Release line | Install | Renderer |
 | --- | --- | --- |
 | Stable 4.x (`latest`) | `npm install react-native-livechart@4 @shopify/react-native-skia@2.6.4` | Shopify Skia v2 |
 | 5.x release candidate (`next`) | `npm install react-native-livechart@next react-native-skia@3.9.1` | New Skia 3 / Graphite |
 
 `npm install react-native-livechart` continues to select stable 4.x.
-To pin the current RC, use `react-native-livechart@5.0.0-rc.0` in place of `@next`.
-A future stable 5.x release will move 4.x maintenance to the `legacy` tag;
-`react-native-livechart@4` will continue to select the 4.x line.
+To pin the current RC, use `react-native-livechart@5.0.0-rc.0` instead of `@next`.
+Both lines include the 4.30.2 APIs and fixes; compatible fixes continue on 4.x.
 
-## Peer dependencies
+### Try the new Skia renderer
 
-Install the library's peer dependencies in your app. Versions should match your React Native /
-Expo SDK.
-
-| Peer                           | Role                                |
-| ------------------------------ | ----------------------------------- |
-| `react`                        | UI                                  |
-| `react-native`                 | Host                                |
-| `react-native-skia`             | Canvas rendering                    |
-| `react-native-reanimated`      | Shared values, animations, worklets |
-| `react-native-worklets`        | Required by Reanimated 4+           |
-| `react-native-gesture-handler` | Pan / scrub gestures                |
-
-Follow the install docs for [Skia](https://wcandillon.github.io/react-native-skia/docs/getting-started/installation),
-[Reanimated](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started),
-and [Gesture Handler](https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/installation)
-for your toolchain.
-
-## LiveChart 5 release candidate
-
-The **5.0.0-rc.0** package targets `react-native-skia` **^3.9.1**, React **19+**, and
-React Native **0.79+**. The example pins Skia **3.9.1**. Maintained Skia 2.15.2
-support is pending verification and is not included in the candidate peer range.
-
-Remove `@shopify/react-native-skia`, install `react-native-skia@3.9.1`, and rename
-your Skia imports, including custom chart children and font/image types. Never
-install both names together: they contain the same native module. Reinstall pods
-and rebuild the native app after changing the renderer.
-
-Graphite requires iOS **15.1+** and Android **API 26+ with Vulkan 1.1**. The example's
-iOS deployment target is 16.4; `expo-build-properties` sets Android's minimum SDK
-to 26. Use a native development or Release build; Expo Go
-does not contain the v3 native runtime. Review the upstream
-[migration guide](https://wcandillon.github.io/react-native-skia/docs/getting-started/migration/)
-for toolchain configuration. Historical Skia 3.3 builds on the physical iPhone and Solana Seeker
-Android/Vulkan passed 45 route checks and 23 renderer checks per device after
-the experimental native patch was removed. Those results are not fresh 3.9.1 QA. Fresh Release smoke checks of the
-4.30.2-integrated 3.9.1 candidate pass on an iPhone and an Android emulator
-with 16 KB pages; physical Android 3.9.1 QA remains outstanding.
-Maintained-v2 support is not declared. Detailed results and the exact follow-up
-tests are tracked in [issue #409](https://github.com/brandtnewlabs/react-native-livechart/issues/409).
-
-### Migrate an existing app to the RC
+For an existing app, remove the old renderer before installing the RC:
 
 ```bash
 npm uninstall @shopify/react-native-skia
 npm install react-native-livechart@next react-native-skia@3.9.1
 ```
 
-Update every renderer import to `react-native-skia`, including custom chart
-children, font managers and images. Reinstall iOS pods where applicable, then
-rebuild your native app. Do not install both renderer packages together.
-Other peer dependencies and the Babel setup below are still required.
+Rename every Skia import to `react-native-skia`, including custom chart children,
+font managers and images. Reinstall iOS pods where applicable and rebuild the
+native app. Install only one renderer package name.
+
+The RC requires React 19+, React Native 0.79+, iOS 15.1+ or Android API 26+ with
+Vulkan 1.1. Use a native development or Release build; Expo Go does not contain
+the new renderer. Other peer dependencies and Babel setup remain required.
 
 ### Return to stable 4.x
 
@@ -84,18 +42,35 @@ npm uninstall react-native-skia
 npm install react-native-livechart@4 @shopify/react-native-skia@2.6.4
 ```
 
-Restore renderer imports to `@shopify/react-native-skia`, reinstall iOS pods where
-applicable, and rebuild. Published 4.x releases keep the Shopify renderer.
+Restore Skia imports to `@shopify/react-native-skia`, reinstall iOS pods where
+applicable, and rebuild.
 
-See the [5.0.0-rc.0 GitHub prerelease](https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.0)
-for release notes and the known verification limits. Report RC issues with your
-platform, renderer version and a reproduction in
-[GitHub Issues](https://github.com/brandtnewlabs/react-native-livechart/issues).
+See the [GitHub prerelease](https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.0)
+for release notes and known verification limits. Fresh physical Android 3.9.1 QA
+remains outstanding. Report RC issues with your platform, renderer version and
+a reproduction in [GitHub Issues](https://github.com/brandtnewlabs/react-native-livechart/issues).
 
-The removed Canvas props (`debug`, `colorSpace`, `androidWarmup`) and removed
-`NativeSkiaViewProps` type are not used or exported by LiveChart. The existing
-`canvasMode` API maps to Skia's `android.opaque` and explicit
-`android.backingView` options.
+
+## Peer dependencies
+
+Install the library's peer dependencies in your app. Versions should match your React Native /
+Expo SDK. Choose the Skia peer for your release line:
+
+| Peer                           | Role                                |
+| ------------------------------ | ----------------------------------- |
+| `react`                        | UI                                  |
+| `react-native`                 | Host                                |
+| `@shopify/react-native-skia` | Canvas rendering for stable 4.x |
+| `react-native-skia` | Canvas rendering for 5.x RC (use instead of Shopify) |
+| `react-native-reanimated`      | Shared values, animations, worklets |
+| `react-native-worklets`        | Required by Reanimated 4+           |
+| `react-native-gesture-handler` | Pan / scrub gestures                |
+
+Follow the install docs for [Shopify Skia (4.x)](https://shopify.github.io/react-native-skia/docs/getting-started/installation),
+[new Skia (5.x RC)](https://wcandillon.github.io/react-native-skia/docs/getting-started/installation),
+[Reanimated](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started),
+and [Gesture Handler](https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/installation)
+for your toolchain.
 
 ## Babel
 
@@ -138,7 +113,7 @@ LiveChart does not need a separate prop or runtime API for Bundle Mode. The pack
 so enabling Bundle Mode in your app's Babel and Metro configuration also compiles LiveChart's
 worklets in Bundle Mode.
 
-The setup below was verified with **`react-native-worklets` 0.10.1**, Expo 57.0.31, and React Native
+The setup below was verified with **`react-native-worklets` 0.10.1**, Expo 57.0.27, and React Native
 0.86.3. Bundle Mode configuration is app-wide and must be enabled in both Babel and Metro. Check the
 Worklets compatibility and setup docs before applying it to a different toolchain version.
 
@@ -213,7 +188,7 @@ export default function App() {
 
 react-native-livechart targets **iOS and Android** via React Native (bare workflow or Expo).
 
-**React Native Web is not supported.** The chart relies on `react-native-skia` and
+**React Native Web is not supported.** The chart relies on its native Skia renderer and
 Reanimated worklets running on the native UI thread; the same code path doesn't run under
 `react-native-web`. If you ship to web, render a different chart (or a static fallback) when
 `Platform.OS === "web"`.

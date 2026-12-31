@@ -35,6 +35,8 @@ export interface EngineTickMutable {
    * can clamp against the live edge and detect catch-up.
    */
   liveEdge: number;
+  /** Whether the viewport actually follows live after resolving navigation. */
+  following?: boolean;
   /**
    * Smoothed value at the visible window's right edge: the live value while
    * following, or the price at `viewEnd` while scrolled back. Lets a badge track
@@ -128,6 +130,8 @@ export interface EngineTickInput {
   nowOverride?: number;
   /** Right-edge buffer as a fraction of the time window (pushes the live edge past "now"). */
   windowBuffer?: number;
+  /** Right-edge buffer in seconds. Does not scale with the visible window. */
+  windowBufferSeconds?: number;
   /** When true, freeze the viewport timestamp and skip displayWindow lerp */
   paused?: boolean;
   /**
@@ -274,7 +278,10 @@ export function tickLiveChartEngineFrame(
 ): void {
   "worklet";
   const baseNow = input.nowOverride ?? input.nowSeconds ?? Date.now() / 1000;
-  const liveEdge = baseNow + (input.windowBuffer ?? 0) * input.timeWindow;
+  const liveEdge =
+    baseNow +
+    (input.windowBuffer ?? 0) * input.timeWindow +
+    Math.max(0, input.windowBufferSeconds ?? 0);
   const targetWindow = input.viewWindow ?? input.timeWindow;
   // Keep clock rounding below half a pixel of the displayed window as it
   // changes. Using only the target window during expansion can leave "now"
@@ -316,6 +323,7 @@ export function tickLiveChartEngineFrame(
     viewEnd != null &&
     (viewRange !== undefined || viewEnd >= firstDataTime) &&
     (viewEnd < liveEdge || input.allowFutureViewEnd === true);
+  state.following = !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
   const canvasChanged =
     state.lastCanvasWidth !== input.canvasWidth ||
     state.lastCanvasHeight !== input.canvasHeight;

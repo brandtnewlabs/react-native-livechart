@@ -22,6 +22,7 @@ npm run verify          # typecheck + lint + test (all three)
 npm run build:lib       # emit .d.ts only into packages/.../dist/
 npm start               # expo start (dev server for the example app)
 npm run ios             # expo run:ios
+npm run ios:qa -- --device "$SIMULATOR_UDID"  # standalone Release build for simulator gesture QA
 ```
 
 The **pre-commit hook** (husky) runs `npm test` — all tests must pass before committing.

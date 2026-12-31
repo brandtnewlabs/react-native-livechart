@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -190,6 +190,7 @@ import {
   ThresholdSplitShader,
 } from "./ThresholdSplitShader";
 import { AreaDotsOverlay } from "./AreaDotsOverlay";
+import { usePinnedReferenceBounds } from "../hooks/usePinnedReferenceBounds";
 import { AxisLabelOverlay } from "./AxisLabelOverlay";
 import {
   ExtremaConnectorOverlay,
@@ -204,6 +205,7 @@ import { CustomTooltipOverlay } from "./CustomTooltipOverlay";
 import { BadgeOverlay } from "./BadgeOverlay";
 import { ChartOverlayLayer } from "./ChartOverlayLayer";
 import { CrosshairOverlay } from "./CrosshairOverlay";
+import { FreeCrosshairOverlay } from "./FreeCrosshairOverlay";
 import { DegenParticlesOverlay } from "./DegenParticlesOverlay";
 import { DotOverlay } from "./DotOverlay";
 import { LeftEdgeFade } from "./LeftEdgeFade";
@@ -945,26 +947,18 @@ function resolveLiveChartInteractionConfig({
   timeScrollEnabled: boolean;
   scrubCfg: ReturnType<typeof resolveScrub>;
 }) {
-  const crosshairChartOpts = isCandle
-    ? {
-        mode,
-        candles: candlesEngine,
-        liveCandle: liveEngine,
-        candleWidthSecs: candleWidth,
-        gaps: candleGapsCfg?.gaps,
-        bridgeNoTrades: Boolean(candleGapsCfg?.styles["no-trades"].bridge),
-        bridgeUnavailable: Boolean(candleGapsCfg?.styles.unavailable.bridge),
-        bridgeUnknown: Boolean(candleGapsCfg?.styles.unknown.bridge),
-      }
-    : lineGapsCfg
-      ? {
-          mode,
-          gaps: lineGapsCfg.gaps,
-          bridgeNoTrades: Boolean(lineGapsCfg.styles["no-trades"].bridge),
-          bridgeUnavailable: Boolean(lineGapsCfg.styles.unavailable.bridge),
-          bridgeUnknown: Boolean(lineGapsCfg.styles.unknown.bridge),
-        }
-      : undefined;
+  const gaps = isCandle ? candleGapsCfg : lineGapsCfg;
+  const crosshairChartOpts = {
+    mode,
+    candles: isCandle ? candlesEngine : undefined,
+    liveCandle: isCandle ? liveEngine : undefined,
+    candleWidthSecs: isCandle ? candleWidth : undefined,
+    gaps: gaps?.gaps,
+    bridgeNoTrades: Boolean(gaps?.styles["no-trades"].bridge),
+    bridgeUnavailable: Boolean(gaps?.styles.unavailable.bridge),
+    bridgeUnknown: Boolean(gaps?.styles.unknown.bridge),
+    freeCrosshair: scrubCfg?.freeCrosshair != null,
+  };
   const scrollGestureMode =
     typeof timeScroll === "object"
       ? (timeScroll.gesture ?? "holdToScrub")
@@ -998,7 +992,6 @@ function composeLiveChartRootGesture({
   markersActive,
   refPressActive,
   refDragEnabled,
-  scrubActionActive,
   timeScrollEnabled,
   scrollGestureMode,
   zoomEnabled,
@@ -1013,15 +1006,13 @@ function composeLiveChartRootGesture({
   markersActive: boolean;
   refPressActive: boolean;
   refDragEnabled: boolean;
-  scrubActionActive: boolean;
   timeScrollEnabled: boolean;
   scrollGestureMode: "holdToScrub" | "axisDrag";
   zoomEnabled: boolean;
 }) {
-  const baseGesture =
-    scrubActionActive && crosshairTapGesture
-      ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
-      : crosshairGesture;
+  const baseGesture = crosshairTapGesture
+    ? Gesture.Exclusive(crosshairTapGesture, crosshairGesture)
+    : crosshairGesture;
   const overlayTaps = [
     markersActive ? markerTapGesture : null,
     refPressActive ? refLineTapGesture : null,
@@ -1196,6 +1187,9 @@ function resolveCrosshairControllerSettings({
         : 0,
     clampToPlot: scrubCfg?.clampToPlot ?? false,
     snapToCandles: scrubCfg?.snapToCandles ?? false,
+    // Scrub-action's own reticle owns the tap, so the two latches can't share
+    // a chart. Scrub-action wins where both are asked for.
+    latch: (scrubCfg?.latch ?? false) && scrubActionCfg === null,
   };
 }
 
@@ -1511,6 +1505,7 @@ function useLiveChartController({
   minRange,
   yRangeScale,
   windowBuffer = 0,
+  windowBufferSeconds = 0,
   nowOverride,
   timeScroll = false,
   viewport,
@@ -1709,6 +1704,7 @@ function useLiveChartController({
     thresholdCfg,
   ]);
 
+  const pinnedReferences = usePinnedReferenceBounds(allRefLines, topLabelCfg, bottomLabelCfg);
   const { dragValues, dragActive, refLineCustomTagWidths, liveRefValues, refTagSizes, refTagStack, refLiveBadgeRect, activeTagStack, stackObstacle } =
     useLiveReferenceState(allRefLines, draggableRefIdx, thresholdRangeValueSV, refStackEnabled, refStackReserveBadge);
 
@@ -1901,6 +1897,7 @@ function useLiveChartController({
     minRange,
     yRangeScale: effectiveYRangeScale,
     windowBuffer,
+    windowBufferSeconds,
     nowOverride,
     mode,
   });
@@ -2001,9 +1998,15 @@ function useLiveChartController({
   // Shared by the path builders and the marker anchoring so glyphs sit on the
   // rendered line rather than the phantom spline.
   const lineIsLinear = lineProp?.curve === "linear";
-  const shouldOmitTipBeyondData = !isCandle && (!!viewportCfg || windowBuffer > 0);
+  const shouldOmitTipBeyondData =
+    !isCandle && (!!viewportCfg || windowBuffer > 0 || windowBufferSeconds > 0);
 
-  const { linePath, fillPath, thresholdFillPath } = useChartPaths(
+  // Finer-than-pixel lattices share one height sample per physical pixel.
+  const dotPitch =
+    areaDotsCfg?.fade && Number.isFinite(areaDotsCfg.spacing) && areaDotsCfg.spacing > 0
+      ? Math.max(areaDotsCfg.spacing, 1 / PixelRatio.get())
+      : 0;
+  const { linePath, fillPath, thresholdFillPath, geometry } = useChartPaths(
     engine,
     effectivePadding,
     reveal.morphT,
@@ -2024,6 +2027,7 @@ function useLiveChartController({
     lineProp?.simplify,
     lineGapsCfg?.gaps,
     shouldOmitTipBeyondData,
+    dotPitch,
   );
   // `effectivePadding.bottom` includes the volume band, so this stops at the
   // price plot's bottom edge.
@@ -2224,13 +2228,27 @@ function useLiveChartController({
     resolveScrubMarkerOptions(scrubCfg, markersSV),
     axisScaleActive,
     shouldOmitTipBeyondData,
+    crosshairSettings.latch,
   );
+
+  // The locked badge may overlap both the Y-axis gutter and the time ruler.
+  // Only defer to it where the scrub tap accepts a touch-down.
+  const { hitTestActionBadge } = crosshair;
+  const { scrubBottomExclude } = crosshairSettings;
+  const { canvasHeight } = engine;
+  const deferAxisScaleHit = useCallback((x: number, y: number): boolean => {
+    "worklet";
+    const canStartScrubTap =
+      scrubBottomExclude === 0 || y < canvasHeight.get() - scrubBottomExclude;
+    return (canStartScrubTap && hitTestActionBadge(x, y)) || deferTapHit(x, y);
+  }, [scrubBottomExclude, canvasHeight, hitTestActionBadge, deferTapHit]);
 
   // Capture only the shared value in the worklets below. Referencing
   // `crosshair.scrubActive` inside a worklet closes over the whole `crosshair`
   // object (which holds a non-serializable `gesture`), throwing
   // "[Worklets] Cannot copy value of type `PanGesture`" on worklets >=0.10.
   const crosshairScrubActive = crosshair.scrubActive;
+  const crosshairScrubGestureActive = crosshair.scrubGestureActive;
   const wakeEngine = engine.wake;
   useAnimatedReaction(
     () => crosshairScrubActive.get(),
@@ -2247,10 +2265,7 @@ function useLiveChartController({
     const src = isCandle ? candlesEngine.get() : lineEngineData.get();
     return src.length > 0 ? src[0].time : engine.liveEdge.get();
   });
-  const clearCrosshair = useCallback(() => {
-    "worklet";
-    crosshairScrubActive.set(false);
-  }, [crosshairScrubActive]);
+  const clearCrosshair = crosshair.cancelLiveScrub;
   const panScrollGesture = usePanScroll({
     engine,
     padding: effectivePadding,
@@ -2262,8 +2277,10 @@ function useLiveChartController({
     fling: timeScrollFling,
     scrollActive,
     // Once a scrub is engaged the chart is locked: scrolling goes inert so the
-    // finger only moves the price indicator across a fixed window.
-    scrubActive: crosshairScrubActive,
+    // finger only moves the price indicator across a fixed window. A latched
+    // crosshair has no finger on it, so it must not hold the lock: the chart
+    // scrolls and the held crosshair rides with its candle.
+    scrubActive: crosshairScrubGestureActive,
     // Clear any live crosshair when a scroll drag takes over.
     onScrollStart: clearCrosshair,
     // Vertical drags pan the price window once armed (see `priceScroll`).
@@ -2316,7 +2333,7 @@ function useLiveChartController({
     onReachStart,
   });
 
-  // Scrub-action composes a Tap (place/move the reticle, press the badge, dismiss)
+  // Scrub-action and latch both compose a Tap (reticle actions or dismissal)
   // ahead of the pan via Exclusive, so a tap is tried first and only becomes a
   // drag (live-scrub, or lock-adjust once placed) if the finger moves. `Exclusive`
   // (not `Race`) prevents a jittery tap from being swallowed by the pan.
@@ -2333,7 +2350,6 @@ function useLiveChartController({
     markersActive,
     refPressActive,
     refDragEnabled,
-    scrubActionActive: scrubActionCfg !== null,
     timeScrollEnabled,
     scrollGestureMode,
     zoomEnabled,
@@ -2349,7 +2365,6 @@ function useLiveChartController({
     refLineTapGesture,
     refPressActive,
     scrollGestureMode,
-    scrubActionCfg,
     timeScrollEnabled,
     zoomEnabled,
   ]);
@@ -2428,7 +2443,7 @@ function useLiveChartController({
     resetButtonState,
     resetButtonCfg,
     renderResetButton,
-    deferAxisScaleHit: deferTapHit,
+    deferAxisScaleHit,
     clearCrosshair,
     // passthrough props the render needs
     style,
@@ -2471,6 +2486,7 @@ function useLiveChartController({
     tradeStream,
     leftEdgeFadeCfg,
     metricsCfg,
+    pinnedReferences,
     allRefLines,
     refLineKeys,
     refLineCustom,
@@ -2538,6 +2554,15 @@ function useLiveChartController({
     onLayout,
     linePath,
     fillPath,
+    dotFade: dotPitch > 0
+      ? {
+          geometry,
+          pitch: dotPitch,
+          width: layoutWidth,
+          height: layoutHeight,
+          bottom: layoutHeight - effectivePadding.bottom,
+        }
+      : undefined,
     thresholdFillPath,
     seriesClip,
     lineIsLinear,
@@ -2835,6 +2860,7 @@ function ChartFillLayer({
     areaDotsCfg,
     areaDotColorVec,
     fillPath,
+    dotFade,
     gradientEnd,
     gradientColors,
     gradientPositions,
@@ -2887,6 +2913,7 @@ function ChartFillLayer({
               color={areaDotColorVec}
               spacing={areaDotsCfg.spacing}
               size={areaDotsCfg.size}
+              fade={dotFade}
             />
           </Group>
         )}
@@ -3462,6 +3489,7 @@ function ChartStack({
     loadingSpeed,
     loadingFreezeAfterMs,
     canvasMode,
+    seriesClip,
   } = model;
   return (
     <Group transform={degen?.shakeTransform}>
@@ -3493,7 +3521,7 @@ function ChartStack({
 
       {/* Wrapped in a fade group so `scrub.hideOverlaysOnScrub` can ease lines
           out while scrubbing. Explicit ids keep lines stable when reordered. */}
-      <Group opacity={overlayScrubFade}>
+      <Group opacity={overlayScrubFade} clip={seriesClip}>
         {allRefLines.map((rl, i) => (
           <ReferenceLineOverlay
             key={refLineKeys[i]}
@@ -3517,18 +3545,20 @@ function ChartStack({
       {/* Threshold marker line + label (behind the chart line). For a time-varying
           series it traces the threshold polyline; otherwise a horizontal line. */}
       {thresholdCfg?.line && (
-        <ThresholdLineOverlay
-          engine={engine}
-          padding={effectivePadding}
-          lineY={thresholdMarkerLineY}
-          visible={thresholdMarkerVisible}
-          value={thresholdMarkerValue}
-          cfg={thresholdCfg.line}
-          palette={palette}
-          font={skiaFont}
-          formatValue={formatValue}
-          seriesPts={thresholdSeriesPts}
-        />
+        <Group clip={seriesClip}>
+          <ThresholdLineOverlay
+            engine={engine}
+            padding={effectivePadding}
+            lineY={thresholdMarkerLineY}
+            visible={thresholdMarkerVisible}
+            value={thresholdMarkerValue}
+            cfg={thresholdCfg.line}
+            palette={palette}
+            font={skiaFont}
+            formatValue={formatValue}
+            seriesPts={thresholdSeriesPts}
+          />
+        </Group>
       )}
 
       <ChartMainPlotLayer
@@ -3713,6 +3743,8 @@ function ChartScrubLayer({
     renderTooltip,
     canvasMode,
   } = model;
+  if (!scrubCfg) return null;
+
   // A custom tooltip is an RN overlay (sibling of <Canvas>), so the built-in
   // Skia tooltip is suppressed here while it's active — the line pill in line
   // mode, and the OHLC stack in candle mode (see the stack gate below).
@@ -3720,9 +3752,27 @@ function ChartScrubLayer({
   // `otherCandles` is candle-only. If a consumer switches this chart to line
   // mode without also rewriting its scrub config, preserve the standard line
   // scrub (guide, selection dot, and trailing fade).
-  const dimsFuture = !isCandle || scrubCfg?.dimTarget === "future";
+  const dimsFuture = !isCandle || scrubCfg.dimTarget === "future";
 
-  if (!scrubCfg) return null;
+  const showGuide = dimsFuture || crosshair.freeY !== undefined;
+  const guides = crosshair.freeY ? (
+    <FreeCrosshairOverlay
+      active={crosshair.scrubActive}
+      x={crosshair.scrubX}
+      y={crosshair.freeY}
+      time={crosshair.scrubTime}
+      engine={model.engine}
+      padding={effectivePadding}
+      volumeBandHeight={model.volumeBandHeight}
+      side={model.yAxisCfg?.side ?? "right"}
+      font={skiaFont}
+      metrics={model.metricsCfg.badge}
+      palette={palette}
+      scrub={scrubCfg}
+      formatValue={model.formatValue}
+      formatTime={scrubCfg.freeCrosshair?.formatTime ?? model.formatTime}
+    />
+  ) : null;
 
   // Extend the scrub dim past the plot's right edge to fully cover the live dot
   // (with its halo) and pulse ring, all centered on that edge. The gutter
@@ -3734,55 +3784,54 @@ function ChartScrubLayer({
 
   return (
     <Group transform={degen?.shakeTransform}>
-      {scrubCfg && (
-        <CrosshairOverlay
-          scrubX={crosshair.scrubX}
-          crosshairOpacity={crosshair.crosshairOpacity}
-          tooltipLayout={crosshair.tooltipLayout}
-          engine={model.engine}
-          padding={effectivePadding}
-          palette={palette}
-          font={skiaFont}
-          showTooltip={scrubCfg.tooltip && !customTooltipActive}
-          lineTop={crosshair.tooltipLineTop}
-          showLine={dimsFuture}
-          selectionDot={dimsFuture ? selectionDot : null}
-          selectionY={crosshair.scrubDotY}
-          scrubActive={crosshair.scrubActive}
-          selectionColor={selectionColor}
-          dimOpacity={dimsFuture ? scrubCfg.dimOpacity : 1}
-          liveDotExtent={liveDotExtent}
-          crosshairLineColor={scrubCfg.crosshairLineColor}
-          crosshairStrokeWidth={scrubCfg.crosshairStrokeWidth}
-          crosshairOvershoot={scrubCfg.crosshairOvershoot}
-          crosshairFade={scrubCfg.crosshairFade}
-          crosshairFadeDistance={scrubCfg.crosshairFadeDistance}
-          crosshairLineCap={scrubCfg.crosshairLineCap}
-          crosshairDash={scrubCfg.crosshairDash}
-          crosshairDimColor={
-            dimsFuture ? scrubCfg.crosshairDimColor : undefined
-          }
-          tooltipBackground={scrubCfg.tooltipBackground}
-          tooltipColor={scrubCfg.tooltipColor}
-          tooltipBorderColor={scrubCfg.tooltipBorderColor}
-          tooltipBorderRadius={scrubCfg.tooltipBorderRadius}
-          tooltipShowValue={scrubCfg.tooltipShowValue}
-          tooltipShowTime={scrubCfg.tooltipShowTime}
-          opaqueCanvas={canvasMode === "opaque"}
-        >
-          {/* Candle charts render a multi-line OHLC tooltip; the line
-              chart falls back to CrosshairOverlay's default value/time
-              body. Composed as children rather than a JSX-valued prop.
-              Suppressed when a custom `renderTooltip` owns the readout. */}
-          {isCandle && !customTooltipActive ? (
-            <MultiSeriesTooltipStack
-              tooltipLayout={crosshair.tooltipLayout}
-              font={skiaFont}
-              palette={palette}
-            />
-          ) : null}
-        </CrosshairOverlay>
-      )}
+      <CrosshairOverlay
+        scrubX={crosshair.scrubX}
+        crosshairOpacity={crosshair.crosshairOpacity}
+        tooltipLayout={crosshair.tooltipLayout}
+        engine={model.engine}
+        padding={effectivePadding}
+        palette={palette}
+        font={skiaFont}
+        showTooltip={scrubCfg.tooltip && !customTooltipActive}
+        lineTop={crosshair.tooltipLineTop}
+        guides={guides}
+        showLine={showGuide}
+        selectionDot={showGuide ? selectionDot : null}
+        selectionY={crosshair.freeY ?? crosshair.scrubDotY}
+        scrubActive={crosshair.scrubActive}
+        selectionColor={selectionColor}
+        dimOpacity={dimsFuture ? scrubCfg.dimOpacity : 1}
+        liveDotExtent={liveDotExtent}
+        crosshairLineColor={scrubCfg.crosshairLineColor}
+        crosshairStrokeWidth={scrubCfg.crosshairStrokeWidth}
+        crosshairOvershoot={scrubCfg.crosshairOvershoot}
+        crosshairFade={scrubCfg.crosshairFade}
+        crosshairFadeDistance={scrubCfg.crosshairFadeDistance}
+        crosshairLineCap={scrubCfg.crosshairLineCap}
+        crosshairDash={scrubCfg.crosshairDash}
+        crosshairDimColor={
+          dimsFuture ? scrubCfg.crosshairDimColor : undefined
+        }
+        tooltipBackground={scrubCfg.tooltipBackground}
+        tooltipColor={scrubCfg.tooltipColor}
+        tooltipBorderColor={scrubCfg.tooltipBorderColor}
+        tooltipBorderRadius={scrubCfg.tooltipBorderRadius}
+        tooltipShowValue={scrubCfg.tooltipShowValue}
+        tooltipShowTime={scrubCfg.tooltipShowTime}
+        opaqueCanvas={canvasMode === "opaque"}
+      >
+        {/* Candle charts render a multi-line OHLC tooltip; the line
+            chart falls back to CrosshairOverlay's default value/time
+            body. Composed as children rather than a JSX-valued prop.
+            Suppressed when a custom `renderTooltip` owns the readout. */}
+        {isCandle && !customTooltipActive ? (
+          <MultiSeriesTooltipStack
+            tooltipLayout={crosshair.tooltipLayout}
+            font={skiaFont}
+            palette={palette}
+          />
+        ) : null}
+      </CrosshairOverlay>
     </Group>
   );
 }
@@ -3983,6 +4032,8 @@ function ChartRefBadgeLayer({
           font={skiaFont}
           fontProp={fontProp}
           badgeLayer
+          pinnedBounds={model.pinnedReferences.slots[i]}
+          overlayOpacity={overlayScrubFade}
           dragValues={dragValues}
           index={i}
           suppressTag={refLineCustom[i]}
@@ -4132,9 +4183,15 @@ function ChartCustomAnnotations({ model }: { model: LiveChartModel }) {
 
 /** Owns the price/time projection worklets for the custom overlay slot. */
 function ChartCustomConsumerOverlay({ model }: { model: LiveChartModel }) {
-  const { engine, effectivePadding, renderOverlay } = model;
+  const { engine, effectivePadding, renderOverlay, reveal } = model;
   const overlayContext = useChartOverlayContext(engine, effectivePadding);
-  return <ChartOverlayLayer render={renderOverlay!} context={overlayContext} />;
+  return (
+    <ChartOverlayLayer
+      render={renderOverlay!}
+      context={overlayContext}
+      opacity={reveal.dotOpacity}
+    />
+  );
 }
 
 function ChartCanvas({
@@ -4276,6 +4333,7 @@ function ChartNativeOverlays({ model }: { model: LiveChartModel }) {
     <>
       {topLabelCfg || bottomLabelCfg ? (
         <AxisLabelOverlay
+          pinnedBounds={model.pinnedReferences.bounds}
           topLabel={topLabelCfg}
           bottomLabel={bottomLabelCfg}
           engine={engine}

@@ -1,0 +1,160 @@
+--- a/packages/react-native-livechart/src/components/CustomReferenceLineOverlay.tsx
++++ b/packages/react-native-livechart/src/components/CustomReferenceLineOverlay.tsx
+@@ -207,7 +207,11 @@
+   const tagOffsetY = useDerivedValue(() => tagStack?.get().offsets[index] ?? 0);
+   const anchor = resolveAnchor(line);
++  // Capture width separately: Reanimated subscribes to every SharedValue in
++  // captured objects. Capturing engine would resend the native transform on
++  // every clock/range tick even when the clamped y/edge stay unchanged.
++  const canvasWidth = engine.canvasWidth;
+   const visible = useDerivedValue(() => {
+     const currentEdge = edge.get();
+-    return y.get() >= 0 && engine.canvasWidth.get() > 0
++    return y.get() >= 0 && canvasWidth.get() > 0
+       && (!offAxisOnly || currentEdge !== "in")
+       && (line.offAxis !== "hide" || currentEdge === "in");
+@@ -223,5 +227,5 @@
+     const yy = y.get();
+     const s = size.get();
+-    const w = engine.canvasWidth.get();
++    const w = canvasWidth.get();
+     const x1 = padding.left;
+     const x2 = w - padding.right;
+--- a/packages/react-native-livechart/src/components/LiveChart.tsx
++++ b/packages/react-native-livechart/src/components/LiveChart.tsx
+@@ -4223,5 +4223,8 @@
+       key={canvasMode}
+       style={{ flex: 1 }}
+-      opaque={canvasMode === "opaque"}
++      android={{
++        opaque: canvasMode === "opaque",
++        backingView: canvasMode === "opaque" ? "SurfaceView" : "TextureView",
++      }}
+     >
+       {canvasMode === "opaque" ? (
+--- a/packages/react-native-livechart/src/components/LiveChartSeries.tsx
++++ b/packages/react-native-livechart/src/components/LiveChartSeries.tsx
+@@ -1351,5 +1351,8 @@
+       key={canvasMode}
+       style={{ flex: 1, minHeight: layoutHeight || 1 }}
+-      opaque={canvasMode === "opaque"}
++      android={{
++        opaque: canvasMode === "opaque",
++        backingView: canvasMode === "opaque" ? "SurfaceView" : "TextureView",
++      }}
+     >
+       {canvasMode === "opaque" ? (
+--- a/packages/react-native-livechart/src/draw/markerAtlas.ts
++++ b/packages/react-native-livechart/src/draw/markerAtlas.ts
+@@ -1,2 +1,3 @@
++import { imageFromPicture } from "./imageFromPicture";
+ import {
+   Skia,
+@@ -4,5 +5,4 @@
+   StrokeCap,
+   StrokeJoin,
+-  drawAsImageFromPicture,
+   type SkCanvas,
+   type SkFont,
+@@ -494,5 +494,5 @@
+   }
+   const picture = recorder.finishRecordingAsPicture();
+-  const image = drawAsImageFromPicture(picture, { width: texW, height: texH });
++  const image = imageFromPicture(picture, { width: texW, height: texH });
+   return { image, cells, scale, digitWidths };
+ }
+--- a/packages/react-native-livechart/src/draw/particleAtlas.ts
++++ b/packages/react-native-livechart/src/draw/particleAtlas.ts
+@@ -1,6 +1,6 @@
++import { imageFromPicture } from "./imageFromPicture";
+ import {
+   Skia,
+   PaintStyle,
+-  drawAsImageFromPicture,
+   type SkImage,
+ } from "react-native-skia";
+@@ -40,5 +40,5 @@
+   canvas.drawCircle(S / 2, S / 2, R, paint);
+   const picture = recorder.finishRecordingAsPicture();
+-  const image = drawAsImageFromPicture(picture, { width: S, height: S });
++  const image = imageFromPicture(picture, { width: S, height: S });
+   return { image, size: S, radius: R };
+ }
+--- a/packages/react-native-livechart/src/index.ts
++++ b/packages/react-native-livechart/src/index.ts
+@@ -5,4 +5,8 @@
+  * (Benji Taylor) — live charts for React. This package is a separate React Native
+  * implementation on Skia and Reanimated, not a fork of the web library.
++ *
++ * LiveChart 5 uses `react-native-skia` 3.9.1+. Fonts, images and custom canvas
++ * children must come from that same renderer package. LiveChart 4.x uses the
++ * separate `@shopify/react-native-skia` peer.
+  */
+
+--- a/packages/react-native-livechart/src/types.ts
++++ b/packages/react-native-livechart/src/types.ts
+@@ -56,5 +56,6 @@
+
+ /** Skia canvas composition mode. Android uses TextureView for `"transparent"`
+- * and an opaque SurfaceView for `"opaque"`. */
++ * and an opaque SurfaceView for `"opaque"`, selected through Skia's
++ * `android.backingView` and `android.opaque` options (Skia 3.9.1+). */
+ export type CanvasMode = "transparent" | "opaque";
+
+@@ -1611,6 +1612,7 @@
+   typeface?: DataSourceParam;
+   /**
+-   * Custom Skia font manager from `useFonts` (e.g. bundled `.ttf` files registered under family
+-   * names). Passed as the second argument to `matchFont`. When `null` or omitted, the system
++   * Custom Skia font manager from `react-native-skia`'s `useFonts` (e.g. bundled
++   * `.ttf` files registered under family names). Passed as the second argument
++   * to `matchFont`. When `null` or omitted, the system
+    * font manager is used.
+    */
+@@ -1677,5 +1679,5 @@
+   icon?: string;
+   /**
+-   * Image icon drawn centered at the marker (e.g. from Skia `useImage`). Takes
++   * Image icon drawn centered at the marker (e.g. from `react-native-skia`'s `useImage`). Takes
+    * precedence over `icon` and the built-in `kind` shape.
+    */
+@@ -1775,5 +1777,5 @@
+    */
+   letterSpacing?: number;
+-  /** Custom Skia image for the collapsed group (e.g. from `useImage`). Takes
++  /** Custom Skia image for the collapsed group (e.g. from `react-native-skia`'s `useImage`). Takes
+    *  precedence over {@link icon}. */
+   image?: SkImage;
+--- a/packages/react-native-livechart/tests/LiveChart.test.tsx
++++ b/packages/react-native-livechart/tests/LiveChart.test.tsx
+@@ -256,5 +256,5 @@
+     let views = getAllByHostType(screen, View);
+
+-    expect(views.some((view) => view.props.opaque === true)).toBe(true);
++    expect(views.some((view) => view.props.android?.opaque === true && view.props.android?.backingView === "SurfaceView")).toBe(true);
+     expect(views.some((view) => view.props.blendMode === "dstOut")).toBe(false);
+     expect(
+@@ -288,5 +288,5 @@
+     const views = getAllByHostType(screen, View);
+
+-    expect(views.some((view) => view.props.opaque === false)).toBe(true);
++    expect(views.some((view) => view.props.android?.opaque === false && view.props.android?.backingView === "TextureView")).toBe(true);
+     expect(views.some((view) => view.props.blendMode === "dstOut")).toBe(true);
+   });
+--- a/packages/react-native-livechart/tests/LiveChartSeries.test.tsx
++++ b/packages/react-native-livechart/tests/LiveChartSeries.test.tsx
+@@ -83,5 +83,5 @@
+     await waitFor(() => expect(screen.getByText("A")).toBeTruthy());
+     const views = getAllByHostType(screen, View);
+-    expect(views.some((view) => view.props.opaque === true)).toBe(true);
++    expect(views.some((view) => view.props.android?.opaque === true && view.props.android?.backingView === "SurfaceView")).toBe(true);
+     expect(views.some((view) => view.props.blendMode === "dstOut")).toBe(false);
+   });
+--- a/packages/react-native-livechart/tests/components/DegenParticlesAtlasInvariant.test.tsx
++++ b/packages/react-native-livechart/tests/components/DegenParticlesAtlasInvariant.test.tsx
+@@ -38,4 +38,5 @@
+   PaintStyle: { Fill: 0 },
+   Skia: {
++    Surface: { MakeOffscreen: () => ({ getCanvas: () => ({ drawPicture: () => undefined }), flush: () => undefined, makeImageSnapshot: () => ({}), dispose: () => undefined }) },
+     Color: (color: string): string => color,
+     Paint: () => ({

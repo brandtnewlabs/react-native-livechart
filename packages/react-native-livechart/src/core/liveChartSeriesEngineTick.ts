@@ -1,6 +1,7 @@
 import { MOTION_METRICS_DEFAULTS } from "../constants";
 import { lerp } from "../math/lerp";
 import { rangeAnimationSpeed } from "../math/rangeAnimation";
+import { smoothstep } from "../math/squiggly";
 import type { SeriesRangeAnimationConfig, SeriesConfig } from "../types";
 
 export interface MultiEngineTickMutable {
@@ -10,6 +11,8 @@ export interface MultiEngineTickMutable {
   currentTime?: number;
   /** Unzoomed authoritative-history span, including buffer. */
   fullHistoryWindow?: number | null;
+  /** Presentation-only seconds added to the ordinary edge and width when drawing. */
+  horizonExtension?: number;
   /** Untransformed eased bounds, kept separate from presentation output. */
   fittedMin?: number;
   fittedMax?: number;
@@ -21,6 +24,8 @@ export interface MultiEngineTickMutable {
    * stays frozen when scrolled back (see {@link MultiEngineTickInput.viewEnd}).
    */
   liveEdge: number;
+  /** Whether the viewport actually follows live after resolving navigation. */
+  following?: boolean;
   displayValues: number[];
   /** Ease the newest recorded sample with its live tip, without editing history. */
   smoothRecordedTail?: boolean;
@@ -68,8 +73,12 @@ export interface MultiEngineTickInput {
   nowOverride?: number;
   /** UI-thread presentation head, with precedence over nowOverride/wall time. */
   presentationTime?: number;
+  timeHorizonAt?: number;
+  timeHorizonProgress?: number;
   /** Right-edge buffer as a fraction of the time window. */
   windowBuffer?: number;
+  /** Right-edge buffer in seconds. Does not scale with the visible window. */
+  windowBufferSeconds?: number;
   paused?: boolean;
   /**
    * Settle the framing in this one frame instead of easing into it: the time
@@ -125,13 +134,17 @@ export function tickLiveChartSeriesEngineFrame(
   "worklet";
   const baseNow = input.presentationTime ?? input.nowOverride ?? input.nowSeconds ?? Date.now() / 1000;
   const buffer = input.windowBuffer ?? 0;
+  const bufferSeconds = Math.max(0, input.windowBufferSeconds ?? 0);
   const start = input.historyStartTime;
+  // Absolute seconds sit past now, so the unzoomed span grows by that duration and
+  // the history start stays on the left edge.
   const fullWindow = start != null && Number.isFinite(start) && start < baseNow &&
-    buffer >= 0 && buffer < 1 ? (baseNow - start) / (1 - buffer) : null;
+    buffer >= 0 && buffer < 1 ? (baseNow + bufferSeconds - start) / (1 - buffer) : null;
   state.currentTime = baseNow;
   state.fullHistoryWindow = fullWindow;
   const liveWindow = input.viewWindow ?? fullWindow ?? input.timeWindow;
-  const liveEdge = baseNow + buffer * liveWindow;
+  const liveEdge = baseNow + buffer * liveWindow + bufferSeconds;
+  state.horizonExtension = 0;
   state.liveEdge = liveEdge;
   const viewEnd = input.viewEnd;
   // Earliest first-point time across visible series — the floor a frozen edge
@@ -155,6 +168,7 @@ export function tickLiveChartSeriesEngineFrame(
     viewEnd != null &&
     viewEnd >= firstDataTime &&
     (viewEnd < liveEdge || input.allowFutureViewEnd === true);
+  state.following = !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
   state.smoothRecordedTail = !scrolledBack && input.presentationTime == null;
   if (scrolledBack) {
     state.timestamp = viewEnd;
@@ -197,8 +211,8 @@ export function tickLiveChartSeriesEngineFrame(
 
   // Pinch-zoom: ease toward the zoom override when set, else the configured
   // window (mirrors the single-series tick).
-  const anchoredFollowing = fullWindow != null && input.viewWindow == null &&
-    !scrolledBack && !input.paused && (input.returnT == null || input.returnT >= 1);
+  const unzoomedFollowing = state.following && input.viewWindow == null;
+  const anchoredFollowing = fullWindow != null && unzoomedFollowing;
   // Park the unzoomed width with a frozen edge. Resuming live restores the exact
   // anchored span; easing a growing target would continuously lose the start.
   const targetWindow = input.viewWindow ??
@@ -207,7 +221,16 @@ export function tickLiveChartSeriesEngineFrame(
     ? targetWindow
     : lerp(state.displayWindow, targetWindow, speed, input.dt);
 
-  const winStart = state.timestamp - state.displayWindow;
+  const at = input.timeHorizonAt;
+  const progress = input.timeHorizonProgress ?? 0;
+  if (at != null && Number.isFinite(at) && at > liveEdge && Number.isFinite(progress) &&
+      progress > 0 && unzoomedFollowing) {
+    state.horizonExtension = (at - liveEdge) * smoothstep(progress);
+  }
+
+  // Fit against the ordinary left edge. Reconstructing it from the extended
+  // edge and width can round past a sample sitting exactly on the boundary.
+  const winStart = anchoredFollowing ? start! : state.timestamp - state.displayWindow;
   const range = state.displayMax - state.displayMin;
 
   // Historical edges use recorded values. An edge parked in or beyond the
@@ -258,6 +281,7 @@ export function tickLiveChartSeriesEngineFrame(
   // into the Y range are snapshotted out before that).
   let minTime = 0;
   let maxTime = 0;
+  const tipTime = Math.min(state.timestamp, baseNow);
   let dataMin = Infinity;
   let dataMax = -Infinity;
 
@@ -284,6 +308,8 @@ export function tickLiveChartSeriesEngineFrame(
       if (v < tMin) tMin = v;
       /* istanbul ignore next -- trivial min/max */
       if (v > tMax) tMax = v;
+      // Keep feed-clock tolerance for fitting, but label only samples the path can draw.
+      if (points[j].time > tipTime) continue;
       if (v < dataMin) {
         dataMin = v;
         minTime = points[j].time;
@@ -442,7 +468,7 @@ export function tickLiveChartSeriesEngineFrame(
       min: state.fittedMin,
       max: state.fittedMax,
       from: winStart,
-      to: state.timestamp,
+      to: state.timestamp + state.horizonExtension,
     });
     if (
       result &&

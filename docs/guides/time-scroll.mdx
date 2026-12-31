@@ -289,9 +289,11 @@ To lazily page in history as the user scrolls/zooms back, two callbacks report t
 ```
 
 - **`onVisibleRangeChange`** fires (throttled to ~1 Hz) with the window's `startSec` / `endSec` and
-  whether the chart is `following` the live edge.
+  whether the chart is `following` the live edge. A rapid pan, zoom, or time-horizon animation
+  reports the latest range once per second and delivers the settled viewport even if motion stops.
 - **`onReachStart`** is a **one-shot edge trigger**: it fires once when the left edge comes within one
-  window-width of the earliest retained point, then re-arms after you move back out — the cue to load
+  window-width of the earliest retained point, then re-arms after you move back out. If you use both callbacks, the chart
+  reports the triggering range before calling `onReachStart`, even during the throttle interval. Use it to load
   the next page of older data. When the fetched data extends `data` / `candles` further back, it can
   fire again as you keep scrolling.
 
@@ -329,10 +331,11 @@ hidden** by default (they'd mark a price that isn't in view). Set
 line, and live dot** instead track the price at the **visible window's right edge** — the last
 price you can see — and snap back to the live value when you return to the live edge. The badge's
 momentum color is calculated at that same historical edge, so new live ticks cannot recolor a
-stationary historical badge. With a positive `windowBuffer` or an external viewport, those
-indicators stay on the latest recorded point while it is still inside the visible time window,
-and only pin to the edge after that point leaves. To keep the badge, dot, and value line pinned
-at the off-screen live price instead (the pre-4.12 behavior), set
+stationary historical badge. With a positive `windowBuffer` /
+`windowBufferSeconds` or an external viewport, those indicators stay on the
+latest recorded point while it is still inside the visible time window, and only
+pin to the edge after that point leaves. To keep the badge, dot, and value line
+pinned at the off-screen live price instead (the pre-4.12 behavior), set
 `timeScroll={{ hideLiveOnScrollBack: false }}`.
 
 The plotted line is independent of those overlay settings: while scrolled back, it always ends

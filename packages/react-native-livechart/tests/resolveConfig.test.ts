@@ -786,6 +786,8 @@ describe("resolveScrub", () => {
     hideOverlaysOnScrub: false,
     clampToPlot: false,
     snapToCandles: false,
+    latch: false,
+    freeCrosshair: null,
   };
 
   it("returns null for undefined", () => {
@@ -915,6 +917,37 @@ describe("resolveScrub", () => {
     expect(resolveScrub(true)?.snapToCandles).toBe(false);
     expect(resolveScrub({})?.snapToCandles).toBe(false);
     expect(resolveScrub({ snapToCandles: true })?.snapToCandles).toBe(true);
+  });
+
+  it("defaults latch to false and carries it when set", () => {
+    expect(resolveScrub(true)?.latch).toBe(false);
+    expect(resolveScrub({})?.latch).toBe(false);
+    expect(resolveScrub({ latch: true })?.latch).toBe(true);
+  });
+
+  it("defaults freeCrosshair to null and off states stay null", () => {
+    expect(resolveScrub(true)?.freeCrosshair).toBeNull();
+    expect(resolveScrub({})?.freeCrosshair).toBeNull();
+    expect(resolveScrub({ freeCrosshair: false })?.freeCrosshair).toBeNull();
+  });
+
+  it("resolves freeCrosshair: true to an empty config (chart formatTime)", () => {
+    expect(resolveScrub({ freeCrosshair: true })?.freeCrosshair).toEqual({
+      formatTime: undefined,
+    });
+  });
+
+  it("carries a freeCrosshair formatTime worklet", () => {
+    const formatTime = (t: number) => String(t);
+    expect(
+      resolveScrub({ freeCrosshair: { formatTime } })?.freeCrosshair,
+    ).toEqual({ formatTime });
+  });
+
+  it("resolves a freeCrosshair object without formatTime", () => {
+    expect(resolveScrub({ freeCrosshair: {} })?.freeCrosshair).toEqual({
+      formatTime: undefined,
+    });
   });
 
   it("carries a custom tooltipBorderRadius", () => {
@@ -1264,7 +1297,13 @@ describe("resolveGradient", () => {
 // ─── resolveAreaDots ──────────────────────────────────────────────────────────
 
 describe("resolveAreaDots", () => {
-  const DEFAULTS = { spacing: 12, size: 1.6, color: undefined, opacity: 1 };
+  const DEFAULTS = {
+    spacing: 12,
+    size: 1.6,
+    color: undefined,
+    opacity: 1,
+    fade: false,
+  };
 
   it("returns null for undefined (default off)", () => {
     expect(resolveAreaDots(undefined)).toBeNull();
@@ -1293,7 +1332,13 @@ describe("resolveAreaDots", () => {
       size: 2,
       color: "rgba(247,147,26,0.3)",
       opacity: 0.8,
+      fade: false,
     });
+  });
+
+  it("leaves the fade off by default and keeps it when asked", () => {
+    expect(resolveAreaDots(true)?.fade).toBe(false);
+    expect(resolveAreaDots({ fade: true })).toEqual({ ...DEFAULTS, fade: true });
   });
 });
 

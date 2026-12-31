@@ -30,6 +30,7 @@ describe("pixel-aware engine publication", () => {
       displayMin: 9.8,
       displayMax: 10.2,
       liveEdge: 1000,
+      following: true,
       edgeValue: 10,
       extremaMinValue: 10,
       extremaMaxValue: 10,
@@ -624,6 +625,73 @@ describe("tickLiveChartEngineFrame", () => {
     expect(s.timestamp).toBe(5003);
   });
 
+  it("adds windowBufferSeconds on top of the fractional buffer", () => {
+    const s = baseState();
+    tickLiveChartEngineFrame(s, {
+      dt: 16.67,
+      canvasWidth: 200,
+      canvasHeight: 100,
+      timeWindow: 30,
+      smoothing: 0.08,
+      exaggerate: false,
+      referenceValue: undefined,
+      nowOverride: 5000,
+      windowBuffer: 0.1,
+      windowBufferSeconds: 5,
+      targetValue: 1,
+      points: [{ time: 5000, value: 1 }],
+      nowSeconds: 1000,
+    });
+    // 5000 + 0.1 * 30 + 5 = 5008
+    expect(s.timestamp).toBe(5008);
+    expect(s.liveEdge).toBe(5008);
+  });
+
+  it("ignores a negative windowBufferSeconds", () => {
+    const s = baseState();
+    tickLiveChartEngineFrame(s, {
+      dt: 16.67,
+      canvasWidth: 200,
+      canvasHeight: 100,
+      timeWindow: 30,
+      smoothing: 0.08,
+      exaggerate: false,
+      referenceValue: undefined,
+      nowOverride: 5000,
+      windowBufferSeconds: -12,
+      targetValue: 1,
+      points: [{ time: 5000, value: 1 }],
+      nowSeconds: 1000,
+    });
+    expect(s.timestamp).toBe(5000);
+  });
+
+  it.each([
+    { windowBuffer: undefined, padding: 5 },
+    { windowBuffer: 0.1, padding: 8 },
+  ])("preserves $padding seconds of live padding as the clock advances", ({ windowBuffer, padding }) => {
+    const s = baseState();
+    for (const nowSeconds of [1000, 1003, 1012]) {
+      tickLiveChartEngineFrame(s, {
+        dt: 16.67,
+        canvasWidth: 200,
+        canvasHeight: 100,
+        timeWindow: 30,
+        smoothing: 0.08,
+        exaggerate: false,
+        referenceValue: undefined,
+        windowBuffer,
+        windowBufferSeconds: 5,
+        targetValue: 1,
+        points: [{ time: nowSeconds, value: 1 }],
+        nowSeconds,
+      });
+      expect(s.timestamp).toBeCloseTo(nowSeconds + padding, 10);
+      expect(s.liveEdge).toBeCloseTo(nowSeconds + padding, 10);
+      expect(s.displayWindow).toBe(30);
+    }
+  });
+
   it("freezes timestamp when paused=true", () => {
     const s = { ...baseState(), timestamp: 999 };
     tickLiveChartEngineFrame(s, {
@@ -800,6 +868,7 @@ describe("tickLiveChartEngineFrame", () => {
     it("lets viewEnd override paused (pan wins over freeze)", () => {
       const s = { ...baseState(), timestamp: 999 };
       tickLiveChartEngineFrame(s, input({ viewEnd: 950, paused: true }));
+      expect(s.following).toBe(false);
       expect(s.timestamp).toBe(950);
     });
 
@@ -814,12 +883,14 @@ describe("tickLiveChartEngineFrame", () => {
     it("eases the right edge toward live mid-glide (returnT=0.5)", () => {
       const s = baseState();
       tickLiveChartEngineFrame(s, input({ returnFrom: 950, returnT: 0.5 }));
+      expect(s.following).toBe(false);
       expect(s.timestamp).toBe(975); // lerp(950, 1000, 0.5)
     });
 
     it("lands exactly on the live edge when the glide completes (returnT=1)", () => {
       const s = baseState();
       tickLiveChartEngineFrame(s, input({ returnFrom: 950, returnT: 1 }));
+      expect(s.following).toBe(true);
       expect(s.timestamp).toBe(1000); // pinned to live, no end-snap
     });
 
