@@ -1,18 +1,16 @@
 import { DEFAULT_PADDING } from "../../src/draw/line";
 import type {
-  ChartEngineEdge,
+  ChartEngineReturnToLive,
   ChartEngineScroll,
   SingleEngineState,
 } from "../../src/core/useLiveChartEngine";
 import { renderHook } from "@testing-library/react-native";
-import {
-  resolveLineTipValue,
-  useChartPaths,
-} from "../../src/hooks/useChartPaths";
+import * as line from "../../src/draw/line";
+import { useChartPaths } from "../../src/hooks/useChartPaths";
 import { useSharedValue } from "react-native-reanimated";
 import { withSharedValueAccessors } from "../support/sharedValueMock";
 
-type ChartPathsEngine = SingleEngineState & ChartEngineScroll & ChartEngineEdge;
+type ChartPathsEngine = SingleEngineState & ChartEngineScroll & Pick<ChartEngineReturnToLive, "returnT">;
 
 function makeEngine(
   overrides: Partial<ChartPathsEngine> = {},
@@ -21,7 +19,7 @@ function makeEngine(
     data: { value: [{ time: 1000, value: 1 }] },
     value: { value: 1 },
     displayValue: { value: 1 },
-    edgeValue: { value: 1 },
+    returnT: { value: 1 },
     viewEnd: { value: null },
     displayMin: { value: 0 },
     displayMax: { value: 2 },
@@ -187,36 +185,29 @@ describe("useChartPaths", () => {
     expect(result.current.fillPath.value).toBeDefined();
   });
 
-  it("tips a live window at displayValue", () => {
-    expect(resolveLineTipValue(9, 4, null)).toBe(9);
-  });
-
-  it("tips a historical window at edgeValue independently of indicator options", () => {
-    // No badge.followViewEdge or hideLiveOnScrollBack input exists here:
-    // presentation flags cannot change the plotted series geometry.
-    expect(resolveLineTipValue(9, 4, 1_000)).toBe(4);
-  });
-
-  it("builds a historical line using the engine edge value", async () => {
-    const { result } = await renderHook(() => {
-      const edgeValue = useSharedValue(1.5);
-      return useChartPaths(
-        makeEngine({
-          data: {
-            value: [
-              { time: 980, value: 1 },
-              { time: 990, value: 1.5 },
-              { time: 1000, value: 2 },
-            ],
-          },
-          displayValue: { value: 999 },
-          edgeValue,
-          viewEnd: { value: 1_000 },
-        } as unknown as Partial<ChartPathsEngine>),
-        DEFAULT_PADDING,
-      );
-    });
-    expect(result.current.linePath.value).toBeDefined();
-    expect(result.current.fillPath.value).toBeDefined();
+  it.each([
+    { viewEnd: 1000, returnT: 1, expected: 2 },
+    { viewEnd: null, returnT: 0.6, expected: 2 },
+    { viewEnd: null, returnT: 1, expected: 1 },
+  ])("plots the correct tip at viewEnd=$viewEnd and returnT=$returnT", async ({ viewEnd, returnT, expected }) => {
+    const build = jest.spyOn(line, "buildLinePoints");
+    try {
+      const engine = makeEngine({
+        data: { value: [
+          { time: 990, value: 1 },
+          { time: 1000, value: 2 },
+          { time: 1010, value: 0 },
+        ] },
+        viewEnd: { value: viewEnd },
+        returnT: { value: returnT },
+      } as unknown as Partial<ChartPathsEngine>);
+      const { result } = await renderHook(() => useChartPaths(engine, DEFAULT_PADDING));
+      result.current.linePath.get();
+      const points = build.mock.results.at(-1)!.value;
+      const height = 120 - DEFAULT_PADDING.top - DEFAULT_PADDING.bottom;
+      expect(points.at(-1)).toBeCloseTo(DEFAULT_PADDING.top + (1 - expected / 2) * height);
+    } finally {
+      build.mockRestore();
+    }
   });
 });

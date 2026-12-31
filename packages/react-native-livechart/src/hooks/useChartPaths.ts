@@ -3,7 +3,7 @@ import { Skia, type SkPath } from "react-native-skia";
 import { useRef } from "react";
 import { useDerivedValue, type SharedValue } from "react-native-reanimated";
 import type {
-  ChartEngineEdge,
+  ChartEngineReturnToLive,
   ChartEngineScroll,
   SingleEngineState,
 } from "../core/useLiveChartEngine";
@@ -20,17 +20,6 @@ import {
 import { usePathBuilder } from "./usePathBuilder";
 import type { CandleGap } from "../types";
 
-/** Selects the synthetic right-edge line tip without coupling chart geometry
- * to badge or live-indicator presentation options. */
-export function resolveLineTipValue(
-  displayValue: number,
-  edgeValue: number,
-  viewEnd: number | null,
-): number {
-  "worklet";
-  return viewEnd == null ? displayValue : edgeValue;
-}
-
 /**
  * Builds the `linePath` / `fillPath` with `Skia.PathBuilder`s reused across
  * geometry updates (one per curve, held in a SharedValue) and finalized with `detach()` —
@@ -43,7 +32,7 @@ export function resolveLineTipValue(
  * fillPath.
  */
 export function useChartPaths(
-  engine: SingleEngineState & ChartEngineScroll & ChartEngineEdge,
+  engine: SingleEngineState & ChartEngineScroll & Pick<ChartEngineReturnToLive, "returnT">,
   padding: ChartPadding,
   morphT?: SharedValue<number>,
   /** When set, also build `thresholdFillPath` — the band between the line and this
@@ -129,14 +118,6 @@ export function useChartPaths(
     const cache = cacheRef.current!;
     cache.ptsTick = !cache.ptsTick;
     const buf = cache.ptsTick ? cache.ptsA : cache.ptsB;
-    // A historical window must end at its own right-edge price. Badge and
-    // live-indicator options affect overlays only; they must not distort the
-    // plotted series by connecting history to the off-screen live value.
-    const tipValue = resolveLineTipValue(
-      engine.displayValue.get(),
-      engine.edgeValue.get(),
-      engine.viewEnd.get(),
-    );
     const simplify =
       Number.isFinite(simplifyTolerance) && simplifyTolerance > 0
         ? simplifyTolerance
@@ -146,7 +127,7 @@ export function useChartPaths(
     const canvasWidth = engine.canvasWidth.get();
     const realPts = buildLinePoints(
       engine.data.get(),
-      tipValue,
+      engine.displayValue.get(),
       now,
       windowSecs,
       engine.displayMin.get(),
@@ -155,10 +136,9 @@ export function useChartPaths(
       engine.canvasHeight.get(),
       padding,
       simplify > 0 ? cache.rawPts : buf,
-      // Only an unbuffered live-following chart may extend to the right edge;
-      // controlled or parked windows end at their last real point rather than
-      // fabricating a flat line into dataless space.
-      shouldOmitTipBeyondData || engine.viewEnd.get() != null,
+      // A return-to-live animation clears viewEnd before the viewport
+      // reaches live. Keep using recorded prices throughout that glide.
+      shouldOmitTipBeyondData || engine.viewEnd.get() != null || engine.returnT.get() < 1,
     );
     const chartWidth = canvasWidth - padding.left - padding.right;
     const absoluteXOffset =

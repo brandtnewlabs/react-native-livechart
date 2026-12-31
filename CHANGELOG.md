@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevent a vertical stroke at the right edge of `LiveChart` during rapid
+  historical panning ([#469](https://github.com/brandtnewlabs/react-native-livechart/issues/469)).
 - Keep the `LiveChartSeries` scrub timestamp clear of pinned reference badges,
   including custom off-axis tags ([#468](https://github.com/brandtnewlabs/react-native-livechart/issues/468)).
 
