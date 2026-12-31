@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes while visible and sends `null` when hidden, dismissed or disabled.
   Defaults to `false` and is ignored with `scrubAction`.
 
+### Fixed
+
+- Fixed an iOS crash in `LiveChart` and `LiveChartSeries` when the number of
+  visible markers changed during a redraw, such as while panning through
+  history with live marker updates ([#462](https://github.com/brandtnewlabs/react-native-livechart/issues/462)).
+
 ## [4.33.0] — 2026-12-03
 
 ### Added
