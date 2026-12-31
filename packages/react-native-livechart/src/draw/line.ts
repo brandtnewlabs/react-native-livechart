@@ -276,7 +276,8 @@ export function buildLinePoints(
   canvasHeight: number,
   padding: ChartPadding,
   out?: number[],
-  omitTipBeyondData = false,
+  /** Bound a parked or buffered single-series path to the recorded prices. */
+  recordedOnly = false,
   /** Optional presentation head; viewport end still determines the projection. */
   tipTime = now,
   /** Present only the newest recorded sample at the live tip's eased value. */
@@ -399,21 +400,16 @@ export function buildLinePoints(
     }
   }
 
-  // Without more recorded data at the head, a synthetic tip would extend the
-  // line into future space or overwrite the endpoint's price at the same time.
-  // Callers pass `omitTipBeyondData` to end at the last real point instead.
-  if (
-    omitTipBeyondData &&
-    endIdx === data.length &&
-    data[endIdx - 1].time <= head
-  ) {
+  // The eased indicator can lag several samples behind a fast pan. Use the
+  // final emitted Y (also preserved by decimation) for the short segment
+  // between samples. Never append a second price at the same timestamp or
+  // extend a recorded path into empty future space.
+  if (recordedOnly && (endIdx === data.length || data[endIdx - 1].time === head)) {
     return pts;
   }
-
-  // Live tip at current time with smoothed value
   pts.push(
     lineTipX(now, windowSecs, head, canvasWidth, padding),
-    padding.top + ((displayMax - displayValue) / valRange) * chartH,
+    recordedOnly ? pts[pts.length - 1] : padding.top + ((displayMax - displayValue) / valRange) * chartH,
   );
 
   return pts;

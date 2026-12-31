@@ -338,9 +338,10 @@ pin to the edge after that point leaves. To keep the badge, dot, and value line
 pinned at the off-screen live price instead (the pre-4.12 behavior), set
 `timeScroll={{ hideLiveOnScrollBack: false }}`.
 
-The plotted line is independent of those overlay settings: while scrolled back, it always ends
-at the visible window's right-edge value and never connects the historical window to the current
-live price.
+While you pan through history, the line ends at the last visible recorded price.
+Between samples it holds that price to the right edge. The badge can ease toward
+the new price without pulling the plotted line away from the data. Live smoothing
+resumes when the viewport returns to the live edge.
 
 ## Keep the dot on the live point (`dot.trackWhileParked`)
 
