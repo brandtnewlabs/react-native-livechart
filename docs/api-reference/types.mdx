@@ -781,6 +781,8 @@ interface AxisLabelConfig {
     mode?: "flip" | "shift" | "hide"; // default "flip"
     edgeClearance?: number;        // extra strip at this label's plot edge (px)
     backgroundColor?: string;      // shown only while displaced
+    backgroundRadius?: number;     // corner radius in px, default 0
+    backgroundPaddingX?: number;   // px per side in both positions, default 0
   };
   fontSize?: number;              // built-in value text size (px); default 11
   fontWeight?: FontWeight;        // built-in value text weight; default platform default

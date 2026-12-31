@@ -194,8 +194,8 @@ function ExtremaAxisLabel({
   // sits past the dot when shown, otherwise just past the point).
   const dotSizePx = dotSize ?? EXTREMA_DOT_SIZE;
   const hasDot = !isCustom && dot;
-  // Measured size of the content (text or custom element) — used only to center
-  // and clamp the LABEL horizontally. The dot is pinned to the point regardless.
+  // Measure the padded box in both positions so a flip keeps the same center
+  // and collision bounds. Only the background color depends on displacement.
   const size = useSharedValue({ width: 0, height: 0 });
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -362,7 +362,14 @@ function ExtremaAxisLabel({
       <Animated.View
         pointerEvents="none"
         onLayout={onLayout}
-        style={[styles.extremaAnchor, labelStyle]}
+        style={[
+          styles.extremaAnchor,
+          !edgeAnchor && collision && {
+            borderRadius: collision.backgroundRadius ?? 0,
+            paddingHorizontal: collision.backgroundPaddingX ?? 0,
+          },
+          labelStyle,
+        ]}
       >
         {isCustom ? (
           render()

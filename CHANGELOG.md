@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Set `collision.backgroundRadius` and `collision.backgroundPaddingX` on
+  point-anchored extrema labels in `LiveChart` and `LiveChartSeries` to round
+  and pad the background shown when a label flips or shifts. Both default to
+  `0` ([#461](https://github.com/brandtnewlabs/react-native-livechart/issues/461)).
 - Set `scrub.latch` on `LiveChart` to keep the crosshair at the selected time
   after release. Tap the plot to clear it. The crosshair follows the chart
   as it scrolls and hides while the time is off screen. `onScrub` reports
