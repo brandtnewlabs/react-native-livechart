@@ -345,6 +345,23 @@ describe("buildLinePoints", () => {
     expect(data[1].value).toBe(9);
   });
 
+  it.each([100, 103, 99])("uses recorded geometry at historical time %s despite a stale badge", (end) => {
+    const data = [
+      { time: 80, value: 3 },
+      { time: 90, value: 5 },
+      { time: 100, value: 7 },
+      { time: 110, value: 9 },
+    ];
+    const out = buildLinePoints(data, 1, end, 30, 0, 10, 200, 120, pad, undefined, true);
+    const last = end < 100 ? 5 : 7;
+    expect(out.at(-1)).toBeCloseTo(pad.top + (1 - last / 10) * (120 - pad.top - pad.bottom));
+    expect(out.at(-2)).toBeCloseTo(200 - pad.right);
+    // An exact hit has no second point at the same X. Between samples the
+    // short extension holds the last visible price, never a future sample.
+    if (end === 100) expect(out).toHaveLength(6);
+    else expect(out.at(-1)).toBe(out.at(-3));
+  });
+
   it("omitTipBeyondData keeps the tip when data continues past the window end", () => {
     const now = 100;
     const data = [
@@ -409,6 +426,14 @@ describe("buildLinePoints decimation", () => {
   const canvasW = 400;
   const canvasH = 200;
   const chartW = canvasW - pad.left - pad.right; // 376
+
+  it("retains a non-extreme final sample exactly once when panning through dense history", () => {
+    const data = Array.from({ length: 1900 }, (_, i) => ({ time: i, value: [0, 10, 5][i % 3] }));
+    const out = buildLinePoints(data, 2, 1799, 1800, 0, 10, 300, 200,
+      { left: 0, right: 0, top: 0, bottom: 0 }, [], true);
+    expect(out.at(-4)).toBeLessThan(300);
+    expect(out.slice(-2)).toEqual([300, 100]);
+  });
 
   it.each([1799, 1809])("preserves the recorded endpoint without a synthetic tip at viewport end %s", (now) => {
     const data = Array.from({ length: 1800 }, (_, i) => ({
