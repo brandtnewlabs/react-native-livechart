@@ -222,7 +222,9 @@ default off.
   [`AxisLabelConfig`](/api-reference/types#axislabelconfig) (`format` / `color` /
   `position`) or `{ render }` for a custom element.
   In `"extrema"` mode, `collision` controls how the label avoids pinned reference
-  badges and their connectors. See [Extrema labels](/guides/extrema-labels).
+  badges and their connectors. Use `collision.backgroundColor`, `backgroundRadius`
+  and `backgroundPaddingX` to style the displaced label. See
+  [Extrema labels](/guides/extrema-labels).
 </ParamField>
 
 <ParamField body="bottomLabel" type="boolean | AxisLabelConfig" default="false">

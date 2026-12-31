@@ -941,6 +941,10 @@ export interface AxisLabelConfig {
     edgeClearance?: number;
     /** Background behind the label only while it is displaced. */
     backgroundColor?: string;
+    /** Corner radius of the displaced label's background in px. Default `0`. */
+    backgroundRadius?: number;
+    /** Padding in px on each side, reserved even before the label moves. Default `0`. */
+    backgroundPaddingX?: number;
   };
   /** Built-in value text size in px. Default `11`. */
   fontSize?: number;
