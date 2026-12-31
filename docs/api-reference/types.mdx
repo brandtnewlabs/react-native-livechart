@@ -154,7 +154,7 @@ interface Marker {
   id: string;
   time: number;        // unix seconds
   kind: MarkerKind;
-  seriesId?: string;   // anchor to a series line (multi-series)
+  seriesId?: string;   // anchor to a series line once the presented head reaches time (multi-series)
   value?: number;      // absolute y (takes precedence over seriesId)
   color?: string;
   icon?: string;       // text/emoji glyph override
@@ -243,6 +243,11 @@ interface ReferenceLine {
   labelPosition?: "left" | "center" | "right";
   showValue?: boolean;
   excludeFromRange?: boolean;
+  // Off-screen behavior of a badged Form-A line: "pin" (default) pins its pills to
+  // the nearest plot edge with a chevron; "hide" hides the line and its pills.
+  // Also hides both custom renderer types and their touch/accessibility targets.
+  // Pair with excludeFromRange to avoid expanding the automatic range:
+  offAxis?: "pin" | "hide";
   // Pill badge for a Form-A line (working orders, alerts, targets) — pinned to an
   // edge with a dashed connector; auto-pins with a chevron when off-screen:
   badge?: boolean | ReferenceLineBadgeConfig;
@@ -451,6 +456,7 @@ interface AreaDotsConfig {  // dot-lattice fill of the area beneath the line
   size?: number;    // dot diameter (px); default 1.6
   color?: string;   // dot color; omit to derive a faint tint from the line color
   opacity?: number; // overall field opacity (0..1); default 1
+  fade?: boolean;   // fade each column from the line to the baseline; default false
 }
 interface ThresholdConfig {
   // The split value (Y-axis units). A SharedValue<number> for a single live
@@ -530,7 +536,7 @@ interface ScrubConfig {
   // LiveChartSeries only: opt-in Morfi-style time + per-series value pills.
   // false/omitted preserves the existing guide-only default.
   seriesTooltip?: boolean | PerSeriesTooltipConfig;
-  dimTarget?: "future" | "otherCandles"; // default "future"; otherCandles hides the scrub line/dot in candle mode, falls back to future in line mode
+  dimTarget?: "future" | "otherCandles"; // default "future"; otherCandles hides the scrub line/dot in candle mode unless freeCrosshair is on, falls back to future in line mode
   dimOpacity?: number; // opacity of the selected dim target; clamped to [0, 1]; default 0.3
   dimFadeMs?: number; // otherCandles fade-in/out duration; default 60; 0 = instant
   crosshairLineColor?: string; crosshairDimColor?: string; // crosshairDimColor = legacy colored mask
@@ -549,6 +555,25 @@ interface ScrubConfig {
   clampToPlot?: boolean; // plain scrub: ignore starts beyond the plot's X bounds and clamp active drags; default false
   hideOverlaysOnScrub?: boolean; // fade markers + reference lines out while scrubbing; default false
   snapToCandles?: boolean; // candle mode: snap the crosshair to candle centers (tick-to-tick); gaps between candles + line mode keep the raw X; default false
+  // Keep the crosshair at the selected time after release. Tap the plot to clear it.
+  // Off-screen selections hide until their time returns. onScrub reports changes
+  // while visible and sends null when hidden, dismissed or disabled.
+  // Single-series LiveChart only. Ignored with scrubAction. Default false.
+  latch?: boolean;
+  // Free X/Y crosshair: a horizontal line follows the finger Y with a price pill
+  // in the price-axis gutter (the price at that Y, not the series value) and a
+  // time pill on the time axis. Pills use tooltipBackground/tooltipColor; the
+  // horizontal line uses the crosshair color, width and dash. true = format the
+  // time pill with the chart's formatTime. Price follows yAxis.side; time aligns below volume.
+  // Both guides and pills share the edge fade, including with otherCandles. onScrub reads
+  // the selected series value. Single-series LiveChart only; default false.
+  freeCrosshair?: boolean | FreeCrosshairConfig;
+}
+// Options for ScrubConfig.freeCrosshair.
+interface FreeCrosshairConfig {
+  // Worklet that formats the time pill (unix seconds in). Omit to use the chart's
+  // formatTime, which is tuned for axis ticks and often too coarse for a single point.
+  formatTime?: (time: number) => string;
 }
 interface PerSeriesTooltipConfig {
   alwaysShow?: boolean;      // pin value pills to visible endpoints while idle; default false
@@ -748,7 +773,7 @@ interface ViewportConfig extends ChartViewportControl {
 interface VisibleRange {
   startSec: number;   // left-edge time of the visible window
   endSec: number;     // right-edge time of the visible window
-  following: boolean; // true when at the live edge (not scrolled back / paused)
+  following: boolean; // true while following live, including after eviction of a parked edge
 }
 // Edge label (topLabel / bottomLabel). Default off — both opt-in.
 interface AxisLabelConfig {
@@ -758,6 +783,13 @@ interface AxisLabelConfig {
   // on the actual high (topLabel) / low (bottomLabel) data point. "extrema-edge"
   // keeps the label on the top/bottom edge (x-aligned) with a dot + connector.
   position?: "left" | "right" | "extrema" | "extrema-edge";
+  collision?: false | {           // point-anchored extrema only; false opts out
+    mode?: "flip" | "shift" | "hide"; // default "flip"
+    edgeClearance?: number;        // extra strip at this label's plot edge (px)
+    backgroundColor?: string;      // shown only while displaced
+    backgroundRadius?: number;     // corner radius in px, default 0
+    backgroundPaddingX?: number;   // px per side in both positions, default 0
+  };
   fontSize?: number;              // built-in value text size (px); default 11
   fontWeight?: FontWeight;        // built-in value text weight; default platform default
   fontFamily?: string;            // built-in value text font family
@@ -767,7 +799,7 @@ interface AxisLabelConfig {
   // "extrema-edge" connector (dot → edge label). true = dashed default, false =
   // none, or a LineStyleConfig. Default on (dashed) in "extrema-edge" mode.
   connector?: boolean | LineStyleConfig;
-  render?: () => React.ReactElement | null; // custom element; overrides everything above
+  render?: () => React.ReactElement | null; // custom label content; placement still applies
 }
 interface ChartInsets { top?: number; right?: number; bottom?: number; left?: number }
 interface LeftEdgeFadeConfig { width?: number; startColor?: string; endColor?: string }
@@ -1126,12 +1158,28 @@ presentation head or viewport edge, whichever is earlier. The scrub time limit
 uses the same clock. See [Replay clock](/guides/multi-series#replay-clock).
 
 
+## LiveChartSeries time horizon
+
+`LiveChartSeriesProps.timeHorizon?: { at: number; progress: SharedValue<number> }`
+takes a Unix timestamp in seconds and a UI-thread animation progress. Finite
+progress is clamped to 0–1 and eased with smoothstep. A target at or before the
+buffered live edge, or a non-finite input, leaves the ordinary viewport in use.
+The Y range can expand independently through `rangeAnimation.transform`.
+See [Reveal a future time on hold](/guides/multi-series#reveal-a-future-time-on-hold).
+
 ## LiveChartSeries history start
 
 `LiveChartSeriesProps.historyStartTime?: number` is an authoritative Unix-second
 start for a growing live window. With no pan/zoom override, the displayed width
-is `(now - historyStartTime) / (1 - windowBuffer)`. Buffer must be in `[0, 1)`;
-invalid/future starts use `timeWindow`. `resetZoom()` resumes the growing view.
-Default pinch maximum includes this full span, independent of retained sample
-timestamps. Explicit zoom bounds take precedence, including maxima smaller than
-`timeWindow`. See [All history](/guides/multi-series#all-history).
+is `(now + windowBufferSeconds - historyStartTime) / (1 - windowBuffer)`.
+Fractional buffer must be in `[0, 1)`; invalid/future starts use `timeWindow`.
+`resetZoom()` resumes the growing view. Default pinch maximum includes this full
+span, independent of retained sample timestamps. Explicit zoom bounds take
+precedence, including maxima smaller than `timeWindow`. See
+[All history](/guides/multi-series#all-history).
+
+`LiveChartCoreProps.windowBufferSeconds?: number` adds a fixed right-edge buffer
+in seconds on top of `windowBuffer`. It does not shrink when the visible window
+is pinched; its pixel width does change. Negative values are treated as `0`.
+Keep total padding below the zoomed window to keep recorded data visible.
+Default `0`.

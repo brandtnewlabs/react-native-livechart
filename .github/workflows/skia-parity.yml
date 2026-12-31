@@ -1,0 +1,21 @@
+name: Skia 3 parity
+
+on:
+  pull_request:
+    branches: [codex/skia-3-release-preparation]
+  push:
+    branches: [codex/skia-3-release-preparation]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare 5.x with stable source and tests
+        run: scripts/skia3/check-stable.sh origin/main HEAD

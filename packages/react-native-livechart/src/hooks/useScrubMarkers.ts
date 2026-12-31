@@ -10,15 +10,17 @@ import type { CandlePoint, ChartGap, Marker } from "../types";
 export interface ScrubMarkerOptions {
   markers: SharedValue<Marker[]>;
   radius: number;
+  tipTime?: SharedValue<number>;
 }
 
 /** Adapt resolved config for both crosshair hooks. */
 export function resolveScrubMarkerOptions(
   config: ResolvedScrubConfig | null,
   markers: SharedValue<Marker[]>,
+  tipTime?: SharedValue<number>,
 ): ScrubMarkerOptions | undefined {
   if (!config?.markers) return undefined;
-  return { markers, radius: config.markers.radius };
+  return { markers, radius: config.markers.radius, tipTime };
 }
 
 /** Selection changes notify tooltip consumers; movement within a match does not. */
@@ -50,6 +52,7 @@ export function useScrubMarkers(
       if (!options || !active.get() || gap?.get()) return null;
       return {
         markers: source.get(),
+        tipTime: options.tipTime?.get(),
         range: scrubMarkerRange(
           time.get(),
           now.get(),
@@ -63,7 +66,7 @@ export function useScrubMarkers(
       };
     },
     (input, previous) => {
-      const next = input ? matchScrubMarkers(input.markers, input.range) : [];
+      const next = input ? matchScrubMarkers(input.markers, input.range, input.tipTime) : [];
       const current = selected.get();
       // Refresh metadata when the input changes, but retain the result array
       // through chart ticks / movement that select the same markers.

@@ -4,7 +4,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
-import { useSharedValue, type SharedValue } from "react-native-reanimated";
+import { makeMutable, useSharedValue, type SharedValue } from "react-native-reanimated";
 import type { TestInstance } from "test-renderer";
 import { LiveChart } from "../src/components/LiveChart";
 import { getAllByHostType } from "./rntl14";
@@ -14,11 +14,13 @@ import * as badgeHooks from "../src/hooks/useBadge";
 import * as candlePathHooks from "../src/hooks/useCandlePaths";
 import * as chartPathHooks from "../src/hooks/useChartPaths";
 import * as chartOverlayHooks from "../src/hooks/useChartOverlayContext";
+import * as crosshairHooks from "../src/hooks/useCrosshair";
 import * as degenHooks from "../src/hooks/useDegen";
 import * as panHooks from "../src/hooks/usePanScroll";
 import * as tradeStreamHooks from "../src/hooks/useTradeStream";
 import * as xAxisHooks from "../src/hooks/useXAxis";
 import * as yAxisHooks from "../src/hooks/useYAxis";
+import * as axisScaleHooks from "../src/hooks/useYAxisScaleGesture";
 import type {
   CandlePoint,
   LiveChartHandle,
@@ -381,6 +383,18 @@ describe("LiveChart", () => {
     await layoutFirst(screen);
   });
 
+  it("covers the full chart with faded dot columns after layout", async () => {
+    const screen = await render(
+      <Harness gradient={false} areaDots={{ spacing: 1, fade: true }} />,
+    );
+    await layoutFirst(screen);
+    const tiles = getAllByHostType(screen, View)
+      .map((node) => node.props.uniforms?.value)
+      .filter((uniforms) => uniforms?.lineY);
+    expect(tiles.map((tile) => tile.firstColumn)).toEqual([0, 64, 128, 192, 256, 320, 384]);
+    expect(tiles.every((tile) => tile.lineY.length === 64)).toBe(true);
+  });
+
   it("uses custom insets and referenceLines", async () => {
     await render(
       <Harness
@@ -423,9 +437,57 @@ describe("LiveChart", () => {
     await render(<MarkersScrubActionHarness />);
   });
 
+  it("gives scrubAction precedence over scrub.latch", async () => {
+    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair");
+    try {
+      await render(<Harness scrubAction scrub={{ latch: true }} />);
+      expect(crosshair.mock.calls.at(-1)!.at(-1)).toBe(false);
+      expect(crosshair.mock.results.at(-1)!.value.tapGesture).toBeDefined();
+    } finally {
+      crosshair.mockRestore();
+    }
+  });
+
   it("supports scrubAction in candle mode", async () => {
     await render(<CandleHarness scrubAction onScrubAction={jest.fn()} />);
   });
+
+  it.each(["axisDrag", "holdToScrub"] as const)(
+    "defers axis scaling only where the locked badge accepts taps in %s mode",
+    async (gesture) => {
+      // Seed layout on the UI thread's behalf. Jest does not deliver the onLayout SharedValue write.
+      const canvasHeight = makeMutable(300);
+      const useEngine = engineHooks.useLiveChartEngine;
+      const engine = jest.spyOn(engineHooks, "useLiveChartEngine")
+        .mockImplementation((...args) => ({ ...useEngine(...args), canvasHeight }));
+      const useCrosshair = crosshairHooks.useCrosshair;
+      // The locked badge straddles the start of the 44-point time ruler at y=256.
+      const hitTestActionBadge = (x: number, y: number) =>
+        x >= 330 && x <= 390 && y >= 244 && y <= 262;
+      const crosshair = jest.spyOn(crosshairHooks, "useCrosshair")
+        .mockImplementation((...args) => ({ ...useCrosshair(...args), hitTestActionBadge }));
+      const axis = jest.spyOn(axisScaleHooks, "useYAxisScaleGesture");
+      try {
+        await render(
+          <CandleHarness
+            scrubAction
+            timeScroll={{ gesture }}
+            yAxis={{ scaleGesture: true }}
+            insets={{ right: 80, bottom: 28 }}
+          />,
+        );
+        const defer = axis.mock.calls.at(-1)![0].deferHit!;
+        expect(defer(358, 255)).toBe(true);
+        expect(defer(358, 256)).toBe(gesture === "holdToScrub");
+        expect(defer(358, 260)).toBe(gesture === "holdToScrub");
+        expect(defer(358, 200)).toBe(false);
+      } finally {
+        engine.mockRestore();
+        crosshair.mockRestore();
+        axis.mockRestore();
+      }
+    },
+  );
 
   it("renders volume bars below the candles", async () => {
     const screen = await render(<VolumeCandleHarness volume />);
@@ -547,7 +609,7 @@ describe("LiveChart", () => {
       />,
     );
     // The custom-rendered tag is floated as an RN view (built-in tag suppressed).
-    expect(screen.queryByTestId("custom-ref")).toBeTruthy();
+    expect(screen.queryByTestId("custom-ref", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("replaces only an off-axis reference-line tag", async () => {
@@ -567,7 +629,7 @@ describe("LiveChart", () => {
         }
       />,
     );
-    expect(screen.getByTestId("off-axis-target")).toBeTruthy();
+    expect(screen.getByTestId("off-axis-target", { includeHiddenElements: true })).toBeTruthy();
 
   });
 
@@ -1674,6 +1736,78 @@ it("passes original data sources through the reveal bridge for range revisions",
   spy.mockRestore();
 });
 
+describe("free crosshair", () => {
+  const useActualCrosshair = crosshairHooks.useCrosshair;
+  const guideColor = "#123abc";
+  const priceFormat = (price: number) => `price ${price.toFixed(1)}`;
+  const timeFormat = (time: number) => `time ${time}`;
+
+  // Seed a held gesture before mount. The Jest mapper evaluates each drawing
+  // primitive once, so its host props expose the resulting native coordinates.
+  function holdScrub(x: number) {
+    jest.spyOn(crosshairHooks, "useCrosshair").mockImplementation((...args) => {
+      const [engine] = args;
+      engine.canvasWidth.set(400);
+      engine.canvasHeight.set(300);
+      engine.displayMin.set(0);
+      engine.displayMax.set(100);
+      const state = useActualCrosshair(...args);
+      state.freeY?.set(110);
+      return {
+        ...state,
+        scrubActive: makeMutable(true),
+        scrubX: makeMutable(x),
+        scrubTime: makeMutable(123),
+      };
+    });
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(["left", "right"] as const)("aligns pills with the %s price axis and the time axis below volume", async (side) => {
+    holdScrub(120);
+    const screen = await render(
+      <VolumeCandleHarness
+        volume={{ maxHeight: 60 }}
+        insets={{ left: 50, right: 50, top: 10, bottom: 90 }}
+        yAxis={{ side }}
+        metrics={{ badge: { marginEdge: 4, padX: 10 } }}
+        formatValue={priceFormat}
+        scrub={{ freeCrosshair: { formatTime: timeFormat }, tooltip: false }}
+      />,
+    );
+    const views = getAllByHostType(screen, View);
+    // The plot extends from 10 to 210. At y=110 the finger reads 50.
+    const price = views.find(node => node.props.text?.value === "price 50.0");
+    const time = views.find(node => node.props.text?.value === "time 123");
+    // Mock font has 7px glyphs and zero left bearing.
+    expect(price?.props.x.value).toBe(side === "left" ? 14 : 400 - 14 - 10 * 7);
+    expect(time?.props.y.value).toBe(300 - 90 + 60 + 19);
+  });
+
+  it("keeps both guides in the same edge-faded group during candle focus and removes them when disabled", async () => {
+    // Right edge 350, held 5px inside a 20px fade.
+    holdScrub(345);
+    const props = {
+      dimTarget: "otherCandles" as const, crosshairLineColor: guideColor,
+      crosshairFadeDistance: 20, tooltip: false,
+    };
+    const screen = await render(
+      <CandleHarness insets={{ right: 50 }} scrub={{ ...props, freeCrosshair: true }} />,
+    );
+    const guides = getAllByHostType(screen, View).filter(node => node.props.color === guideColor);
+    expect(guides).toHaveLength(2);
+    const vertical = guides.find(node => node.props.p1.value.x === 345)!;
+    const horizontal = guides.find(node => node.props.p1.value.y === 110)!;
+    const fadedGroup = vertical.parent!;
+    expect(fadedGroup.props.opacity.value).toBeCloseTo(0.25);
+    expect(fadedGroup.queryAll(node => node === horizontal)).toHaveLength(1);
+
+    await screen.rerender(<CandleHarness insets={{ right: 50 }} scrub={props} />);
+    expect(getAllByHostType(screen, View).filter(node => node.props.color === guideColor)).toHaveLength(0);
+  });
+});
+
 describe("series plot clip", () => {
   const useActualEngine = engineHooks.useLiveChartEngine;
 
@@ -1749,6 +1883,45 @@ describe("series plot clip", () => {
     expect(clipAbove(pathView(screen, paths.downWicksPath))).toBe(candleClip);
     expect(clipAbove(pathView(screen, paths.upBarsPath))).toBeUndefined();
   });
+
+  it("clips reference strokes and threshold markers while leaving reference badges in the gutter", async () => {
+    sizeCanvas(400, 300);
+    const referenceColor = "#12a4d8";
+    const thresholdColor = "#d81a7a";
+    const screen = await render(
+      <ThresholdHarness
+        insets={{ top: 10, bottom: 30 }}
+        yAxis={false}
+        referenceLines={[{ value: 40, color: referenceColor, label: "Entry" }]}
+        thresholdExtra={{ line: { color: thresholdColor, label: "Break-even" } }}
+      />,
+    );
+    const paths = getAllByHostType(screen, View).filter(
+      (node) => node.props.path != null,
+    );
+    const referenceStroke = paths.find(
+      (node) => node.props.color === referenceColor,
+    );
+    const thresholdStroke = paths.find(
+      (node) => node.props.color === thresholdColor,
+    );
+    const referenceBadge = getAllByHostType(screen, View).find(
+      (node) => node.props.r != null && node.props.color === referenceColor,
+    );
+
+    expect(referenceStroke).toBeDefined();
+    expect(thresholdStroke).toBeDefined();
+    expect(referenceBadge).toBeDefined();
+    const referenceClip = clipAbove(referenceStroke!);
+    expect(clipAbove(thresholdStroke!)).toBe(referenceClip);
+    expect(referenceClip!.value).toEqual({
+      x: -400,
+      y: 10,
+      width: 1200,
+      height: 260,
+    });
+    expect(clipAbove(referenceBadge!)).toBeUndefined();
+  });
 });
 
 describe("price scroll and reset view", () => {
@@ -1790,6 +1963,21 @@ describe("price scroll and reset view", () => {
     });
     await render(<Harness timeScroll />);
     expect(spy.mock.calls.at(-1)![0].priceScroll).toBeNull();
+  });
+
+  it("locks the time-scroll pan on a finger scrub, not on a latched crosshair", async () => {
+    const pan = jest.spyOn(panHooks, "usePanScroll");
+    const crosshair = jest.spyOn(crosshairHooks, "useCrosshair");
+    try {
+      await render(<Harness timeScroll scrub={{ latch: true }} />);
+      const lock = pan.mock.calls.at(-1)![0].scrubActive;
+      const state = crosshair.mock.results.at(-1)!.value;
+      expect(lock).toBe(state.scrubGestureActive);
+      expect(lock).not.toBe(state.scrubActive);
+    } finally {
+      pan.mockRestore();
+      crosshair.mockRestore();
+    }
   });
 
   it("renders the built-in reset button, or a custom one through renderResetButton", async () => {

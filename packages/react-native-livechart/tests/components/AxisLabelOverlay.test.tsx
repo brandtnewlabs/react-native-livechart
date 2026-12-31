@@ -178,6 +178,66 @@ describe("AxisLabelOverlay", () => {
       expect(screen.getByTestId("peak")).toBeTruthy();
     });
 
+    it("measures padded extrema labels even while their background is transparent", async () => {
+      const collision = {
+        backgroundColor: "#123456",
+        backgroundRadius: 10,
+        backgroundPaddingX: 8,
+      };
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({ position: "extrema", collision })}
+          bottomLabel={builtIn({
+            position: "extrema",
+            collision,
+            render: () => <Text>VALLEY</Text>,
+          })}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={DEFAULT_PADDING}
+        />,
+      );
+      const labels = getAllByHostType(screen, Text);
+      expect(labels).toHaveLength(2);
+      for (const label of labels) {
+        expect(label.parent?.props.onLayout).toEqual(expect.any(Function));
+        expect(label.parent).toHaveStyle({
+          backgroundColor: "transparent",
+          borderRadius: 10,
+          paddingHorizontal: 8,
+        });
+      }
+    });
+
+    it("leaves color-only and edge-pinned labels unpadded", async () => {
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({
+            position: "extrema",
+            collision: { backgroundColor: "#123456" },
+            render: () => <Text>PEAK</Text>,
+          })}
+          bottomLabel={builtIn({
+            position: "extrema-edge",
+            collision: { backgroundRadius: 10, backgroundPaddingX: 8 },
+            render: () => <Text>VALLEY</Text>,
+          })}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={DEFAULT_PADDING}
+        />,
+      );
+      expect(screen.getByText("PEAK").parent).toHaveStyle({
+        borderRadius: 0,
+        paddingHorizontal: 0,
+      });
+      const edge = screen.getByText("VALLEY").parent;
+      expect(edge).not.toHaveStyle({ borderRadius: 10 });
+      expect(edge).not.toHaveStyle({ paddingHorizontal: 8 });
+    });
+
     it("renders a custom element at the extrema point", async () => {
       const screen = await render(
         <AxisLabelOverlay
@@ -197,6 +257,38 @@ describe("AxisLabelOverlay", () => {
       );
       expect(screen.getByText("PEAK")).toBeTruthy();
       expect(screen.getByText("VALLEY")).toBeTruthy();
+    });
+
+    it("clips each point-anchored extrema overlay to the price plot", async () => {
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({
+            position: "extrema",
+            render: () => <Text>PEAK</Text>,
+          })}
+          bottomLabel={builtIn({
+            position: "extrema",
+            render: () => <Text>VALLEY</Text>,
+          })}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={{ top: 10, right: 40, bottom: 30, left: 5 }}
+        />,
+      );
+      const clips = getAllByHostType(screen, Text)
+        .filter((node) => node.props.children === "PEAK" || node.props.children === "VALLEY")
+        .map((node) => node.parent?.parent?.parent);
+
+      expect(clips).toHaveLength(2);
+      for (const clip of clips) {
+        expect(clip).toHaveStyle({
+          position: "absolute",
+          top: 10,
+          bottom: 30,
+          overflow: "hidden",
+        });
+      }
     });
 
     it("hides both extrema labels while loading", async () => {
@@ -340,6 +432,25 @@ describe("AxisLabelOverlay", () => {
         />,
       );
       expect(screen.toJSON()).toBeTruthy();
+    });
+
+    it('does not clip deliberately edge-pinned "extrema-edge" labels', async () => {
+      const screen = await render(
+        <AxisLabelOverlay
+          topLabel={builtIn({
+            position: "extrema-edge",
+            render: () => <Text>PEAK</Text>,
+          })}
+          bottomLabel={null}
+          engine={makeExtremaEngine()}
+          formatValue={fmt}
+          defaultColor="#888"
+          padding={{ top: 10, right: 40, bottom: 30, left: 5 }}
+        />,
+      );
+      expect(screen.getByText("PEAK").parent?.parent).not.toHaveStyle({
+        overflow: "hidden",
+      });
     });
 
     it("applies extremaTimeOffset (candle-center alignment)", async () => {

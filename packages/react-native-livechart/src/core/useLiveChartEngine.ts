@@ -88,6 +88,8 @@ export interface EngineConfig {
   yRangeScale?: SharedValue<number>;
   nowOverride?: number;
   windowBuffer?: number;
+  /** Right-edge buffer in seconds. Does not scale with the visible window. */
+  windowBufferSeconds?: number;
   paused?: boolean;
   /**
    * Whether the `timeScroll` gesture is active. Flipping this to `false` while
@@ -161,6 +163,8 @@ export interface ChartEngineLayout {
   canvasWidth: SharedValue<number>;
   canvasHeight: SharedValue<number>;
   timestamp: SharedValue<number>;
+  /** Presented tip time, clamped to the viewport edge; absent uses timestamp. */
+  tipTime?: SharedValue<number>;
 }
 
 /**
@@ -188,6 +192,8 @@ export interface ChartEngineScroll {
    * the live edge. Written by the pan-scroll gesture; read by the engine tick.
    */
   viewEnd: SharedValue<number | null>;
+  /** Resolved live-follow state of the drawn frame. */
+  following: SharedValue<boolean>;
   /**
    * The right-edge time the engine would use if following live — advances each
    * frame even while {@link ChartEngineLayout.timestamp} is frozen by a pan.
@@ -254,9 +260,11 @@ export interface MultiEngineState
   /** Live-tail presentation only; source history and explicit replay stay exact. */
   smoothRecordedTail?: SharedValue<boolean>;
   seriesOpacities: SharedValue<number[]>;
-  /** Presented tip time, clamped to the viewport edge; absent uses timestamp. */
-  tipTime?: SharedValue<number>;
 }
+
+/** Marker projections share the presented vertices used by multi-series paths. */
+export type MarkerEngineLayout = ChartEngineLayout &
+  Partial<Pick<MultiEngineState, "displaySeriesValues" | "smoothRecordedTail">>;
 
 export type EngineState = SingleEngineState | MultiEngineState;
 
@@ -301,6 +309,8 @@ export interface EngineFrameRefs {
   fitMaxSV?: SharedValue<number>;
   nowOverrideSV?: SharedValue<number | undefined>;
   windowBufferSV?: SharedValue<number>;
+  /** Preserves the absolute future boundary independently of the zoom window. */
+  windowBufferSecondsSV?: SharedValue<number>;
   pausedSV: SharedValue<boolean>;
   /** Pan-scroll right-edge override (null = follow live). Optional for callers/tests. */
   viewEndSV?: SharedValue<number | null>;
@@ -316,6 +326,7 @@ export interface EngineFrameRefs {
   viewWindowSmoothingSV?: SharedValue<boolean>;
   /** Receives the computed live edge each frame. Optional for callers/tests. */
   liveEdgeSV?: SharedValue<number>;
+  followingSV?: SharedValue<boolean>;
   /** Receives the smoothed right-edge value each frame. Optional for callers/tests. */
   edgeValueSV?: SharedValue<number>;
   /**
@@ -476,6 +487,7 @@ export function applyLiveChartEngineFrame(
   input.viewRangeFollowsLive = sv.viewRangeFollowsLiveSV?.value ?? false;
   input.nowOverride = sv.nowOverrideSV?.value;
   input.windowBuffer = sv.windowBufferSV?.value ?? 0;
+  input.windowBufferSeconds = sv.windowBufferSecondsSV?.value ?? 0;
   input.targetValue = sv.value.value;
   const pointHistory = sv.pointHistory?.value;
   const candleHistory = sv.candleHistory?.value;
@@ -506,6 +518,7 @@ export function applyLiveChartEngineFrame(
   sv.displayWindow.value = state.displayWindow;
   sv.timestamp.value = state.timestamp;
   if (sv.liveEdgeSV) sv.liveEdgeSV.value = state.liveEdge;
+  if (sv.followingSV) sv.followingSV.value = state.following!;
   if (sv.edgeValueSV) sv.edgeValueSV.value = state.edgeValue;
   sv.extremaMinValue.value = state.extremaMinValue;
   sv.extremaMaxValue.value = state.extremaMaxValue;
@@ -573,6 +586,7 @@ export function useLiveChartEngine(
     yRangeScale,
     nowOverride,
     windowBuffer,
+    windowBufferSeconds,
     paused,
     scrollEnabled,
     allowFutureViewEnd,
@@ -679,6 +693,7 @@ export function useLiveChartEngine(
   const minRangeSV = useDerivedValue(() => minRange);
   const nowOverrideSV = useDerivedValue(() => nowOverride);
   const windowBufferSV = useDerivedValue(() => windowBuffer ?? 0);
+  const windowBufferSecondsSV = useDerivedValue(() => windowBufferSeconds ?? 0);
   const pausedSV = useDerivedValue(() => paused ?? false);
   // Whether time-scroll is active. Drives the return-to-live reaction below
   // (the tick no longer reads it — clearing `viewEnd` is what makes it follow).
@@ -722,6 +737,7 @@ export function useLiveChartEngine(
   const internalViewEnd = useSharedValue<number | null>(null);
   const viewEnd = viewport?.end ?? internalViewEnd;
   const liveEdge = useSharedValue(initialTimestamp);
+  const following = useSharedValue(!paused);
   const edgeValue = useSharedValue(0);
   // "Return to live" glide (see #164). When time-scroll is disabled while scrolled
   // back, the reaction below clears `viewEnd`, snapshots the frozen edge into
@@ -796,6 +812,7 @@ export function useLiveChartEngine(
       fitMaxSV: fitMax,
       nowOverrideSV,
       windowBufferSV,
+      windowBufferSecondsSV,
       pausedSV,
       viewEndSV: viewEnd,
       allowFutureViewEndSV,
@@ -804,6 +821,7 @@ export function useLiveChartEngine(
       viewWindowSV: viewWindow,
       viewWindowSmoothingSV,
       liveEdgeSV: liveEdge,
+      followingSV: following,
       edgeValueSV: edgeValue,
       snapSV,
       modeSV,
@@ -863,6 +881,7 @@ export function useLiveChartEngine(
       timestamp,
       value,
       viewEnd,
+      following,
       viewWindow,
       viewWindowSmoothingSV,
       viewRange,
@@ -870,6 +889,7 @@ export function useLiveChartEngine(
       fitMin,
       fitMax,
       windowBufferSV,
+      windowBufferSecondsSV,
       yRangeScale,
     ],
   );
@@ -895,6 +915,7 @@ export function useLiveChartEngine(
         modeSV.get(),
         nowOverrideSV.get(),
         windowBufferSV.get(),
+        windowBufferSecondsSV.get(),
         smoothing.get(),
         rangeAnimationSV.get(),
         adaptiveSpeedBoostSV.get(),
@@ -937,7 +958,7 @@ export function useLiveChartEngine(
     },
     // Keep this mapper ahead of path consumers across React config changes.
     [snapConfiguration, timeWindow, viewWindow, viewEnd, viewRange, viewRangeGestureOwned, modeSV,
-      nowOverrideSV, windowBufferSV, smoothing, maxValueSV, minRangeSV,
+      nowOverrideSV, windowBufferSV, windowBufferSecondsSV, smoothing, maxValueSV, minRangeSV,
       nonNegativeSV, yRangeScale, referenceValue, referenceValues,
       rangeAnimationSV, adaptiveSpeedBoostSV, exaggerateSV,
       thresholdRangePoints, thresholdRangeExtendToStart, thresholdRangeExtendToNow,
@@ -987,7 +1008,7 @@ export function useLiveChartEngine(
       canvasHeight.get(), timeWindow.get(), smoothing.get(), rangeAnimationSV.get(), adaptiveSpeedBoostSV.get(),
       exaggerateSV.get(), referenceValue.get(), referenceValues.get(), thresholdRangePoints.get(),
       thresholdRangeExtendToStart.get(), thresholdRangeExtendToNow.get(), nonNegativeSV.get(),
-      maxValueSV.get(), minRangeSV.get(), yRangeScale?.get(), nowOverrideSV.get(), windowBufferSV.get(), pausedSV.get(),
+      maxValueSV.get(), minRangeSV.get(), yRangeScale?.get(), nowOverrideSV.get(), windowBufferSV.get(), windowBufferSecondsSV.get(), pausedSV.get(),
       viewEnd.get(), viewWindow.get(), viewRange.get(), viewRangeGestureOwned.get(), viewWindowSmoothingSV.get(), allowFutureViewEndSV.get(), returnT.get(), returnFrom.get(),
       snapSV.get(), modeSV.get(), candleGapsSV.get(), candleGapBridgeNoTradesSV.get(),
       candleGapBridgeUnavailableSV.get(), candleGapBridgeUnknownSV.get(), isFrameLoopActive?.get(),
@@ -995,7 +1016,7 @@ export function useLiveChartEngine(
   }, [pointHistory, candleHistory, data, value, candles, liveCandle, canvasWidth, canvasHeight, timeWindow, smoothing, rangeAnimationSV,
     adaptiveSpeedBoostSV, exaggerateSV, referenceValue, referenceValues, thresholdRangePoints,
     thresholdRangeExtendToStart, thresholdRangeExtendToNow, nonNegativeSV, maxValueSV, minRangeSV, yRangeScale,
-    nowOverrideSV, windowBufferSV, pausedSV, viewEnd, viewWindow, viewRange, viewRangeGestureOwned, viewWindowSmoothingSV, allowFutureViewEndSV, returnT,
+    nowOverrideSV, windowBufferSV, windowBufferSecondsSV, pausedSV, viewEnd, viewWindow, viewRange, viewRangeGestureOwned, viewWindowSmoothingSV, allowFutureViewEndSV, returnT,
     returnFrom, snapSV, modeSV, candleGapsSV, candleGapBridgeNoTradesSV, candleGapBridgeUnavailableSV,
     candleGapBridgeUnknownSV, isFrameLoopActive, keepAwake, wakeSignal]);
 
@@ -1005,10 +1026,14 @@ export function useLiveChartEngine(
     if (!autoSleep || isStatic) return;
     // Gestures need a fresh live boundary BEFORE clamping their first delta.
     if (isFrameLoopActive?.get() !== false) {
-      liveEdge.set((nowOverrideSV.get() ?? Date.now() / 1000) + windowBufferSV.get() * timeWindow.get());
+      liveEdge.set(
+        (nowOverrideSV.get() ?? Date.now() / 1000) +
+          windowBufferSV.get() * timeWindow.get() +
+          Math.max(0, windowBufferSecondsSV.get()),
+      );
     }
     wakeLoop();
-  }, [autoSleep, isStatic, isFrameLoopActive, liveEdge, nowOverrideSV, windowBufferSV, timeWindow, wakeLoop]);
+  }, [autoSleep, isStatic, isFrameLoopActive, liveEdge, nowOverrideSV, windowBufferSV, windowBufferSecondsSV, timeWindow, wakeLoop]);
 
   const legacyActive = !isStatic && !autoSleep;
   const engineFrameCallback = useFrameCallback((frameInfo) => {
@@ -1125,6 +1150,7 @@ export function useLiveChartEngine(
     fitMax,
     returnT,
     returnFrom,
+    following,
     liveEdge,
     edgeValue,
     extremaMinValue,

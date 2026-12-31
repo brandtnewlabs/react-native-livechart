@@ -157,6 +157,17 @@ export interface ReferenceLine {
    */
   excludeFromRange?: boolean;
   /**
+   * What a Form-A line with a `badge` / `valueBadge` does once its value leaves
+   * the visible range: `"pin"` its tags to the nearest plot edge with a chevron,
+   * or `"hide"` the line and its tags until the value scrolls back into view.
+   * `"hide"` also hides custom `renderReferenceLine` / `renderOffAxisReferenceLine`
+   * tags and their touch/accessibility targets while off-screen. Plain built-in
+   * lines without a badge always hide off-screen; custom tags pin by default.
+   * Pair with `excludeFromRange: true` to keep a line out of automatic Y fitting.
+   * Default `"pin"`.
+   */
+  offAxis?: "pin" | "hide";
+  /**
    * Render the Form-A value as a **pill badge** — an icon and/or text tag pinned
    * to a plot edge at the line's value, with a dashed connector running to the
    * opposite edge (instead of a plain gutter label that collides with the Y-axis
@@ -733,6 +744,12 @@ export interface AreaDotsConfig {
   color?: string;
   /** Overall opacity (0..1) applied to the whole field. Default `1`. */
   opacity?: number;
+  /**
+   * Fade each column of dots from the line down to the baseline: a dot's
+   * opacity falls linearly from full just under the line to none at the
+   * baseline, as liveline's area fill does. Default `false`.
+   */
+  fade?: boolean;
 }
 
 /**
@@ -911,6 +928,25 @@ export interface AxisLabelConfig {
    *   a clean rail while still showing where the extremum is.
    */
   position?: "left" | "right" | "extrema" | "extrema-edge";
+  /**
+   * Point-anchored `"extrema"` labels avoid visible pinned reference badges and
+   * their connectors. The default `"flip"` moves the label across its point;
+   * `"shift"` chooses the nearest clear horizontal position, and `"hide"` hides
+   * overlapping text. If no placement fits, only the dot remains.
+   * Set `false` to keep the original position.
+   */
+  collision?: false | {
+    /** Placement when the preferred position is obstructed. Default `"flip"`. */
+    mode?: "flip" | "shift" | "hide";
+    /** Also reserve this many px at this label's plot edge for custom content. */
+    edgeClearance?: number;
+    /** Background behind the label only while it is displaced. */
+    backgroundColor?: string;
+    /** Corner radius of the displaced label's background in px. Default `0`. */
+    backgroundRadius?: number;
+    /** Padding in px on each side, reserved even before the label moves. Default `0`. */
+    backgroundPaddingX?: number;
+  };
   /** Built-in value text size in px. Default `11`. */
   fontSize?: number;
   /** Built-in value text weight. Default the platform `<Text>` default. */
@@ -1099,7 +1135,7 @@ export interface ScrubConfig {
    *   to the standard `"future"` behavior. When the finger is in a gap between
    *   candle buckets no candle is selected. Volume bars are unchanged. The
    *   vertical crosshair and scrub selection dot are hidden so the focused
-   *   candle is the sole position indicator.
+   *   candle is the sole position indicator unless `freeCrosshair` enables both guides.
    *
    * Default `"future"`.
    */
@@ -1204,7 +1240,7 @@ export interface ScrubConfig {
    * Fade the annotation overlays — buy/sell **markers** and **reference lines**
    * (both the built-in Skia tags/lines and any custom `renderMarker` /
    * `renderReferenceLine` RN views) — out while scrubbing, so they don't clutter
-   * the crosshair read-out. Reverses on release.
+   * the crosshair read-out. Reverses when the crosshair hides.
    *
    * The fade is driven by the **scrub-active** state (not the crosshair's
    * edge-proximity fade, which would resurface the overlays as the crosshair
@@ -1234,6 +1270,38 @@ export interface ScrubConfig {
    * candles keeps the raw finger X; no effect in line mode. Default `false`.
    */
   snapToCandles?: boolean;
+  /**
+   * Keep the crosshair at the selected time after release. Tap the plot to
+   * dismiss it. Panning or zooming the time out of view hides the crosshair
+   * until that time returns. `onScrub` continues reporting changes while
+   * visible and receives `null` when hidden, dismissed or disabled.
+   * Single-series `LiveChart` only. Ignored with `scrubAction`. Default `false`.
+   */
+  latch?: boolean;
+  /**
+   * Free X/Y crosshair. While scrubbing, a horizontal line follows the
+   * finger's Y with a price pill in the price-axis gutter (the price at that
+   * Y, not the line value), and a time pill marks the crosshair X on the time
+   * axis below any volume band. The price pill follows `yAxis.side`. Both guides
+   * and pills follow the configured edge fade, including with `otherCandles`.
+   * `onScrub` keeps the selected series value. The pills use `tooltipBackground`
+   * and `tooltipColor`. The horizontal line uses the crosshair color, width
+   * and dash. Pair with
+   * `tooltip: false` and `selectionDot={false}` for a guide-only readout.
+   * `true` formats the time pill with the chart's `formatTime`; an object can
+   * pass its own worklet. Single-series `LiveChart` only. Default `false`.
+   */
+  freeCrosshair?: boolean | FreeCrosshairConfig;
+}
+
+/** Options for {@link ScrubConfig.freeCrosshair}. */
+export interface FreeCrosshairConfig {
+  /**
+   * Worklet that formats the time pill (unix seconds in). Omit to use the
+   * chart's `formatTime`, which is tuned for axis ticks and often too coarse
+   * for a single point.
+   */
+  formatTime?: (time: number) => string;
 }
 
 /**
@@ -1593,7 +1661,7 @@ export interface Marker {
   time: number;
   /** Glyph kind. */
   kind: MarkerKind;
-  /** Anchor y to this series' line at `time` (multi-series). */
+  /** Anchor y to this series' line at `time` once its presentation head reaches that time (multi-series). */
   seriesId?: string;
   /**
    * Absolute y value in data space. Takes precedence over `seriesId`. Omit it on
@@ -2341,7 +2409,7 @@ export interface VisibleRange {
   startSec: number;
   /** Right-edge time of the visible window (unix seconds). */
   endSec: number;
-  /** True when the window is at the live edge (not scrolled back / paused). */
+  /** True while following live, including after retained history evicts a parked edge. False while parked, paused or gliding back. */
   following: boolean;
 }
 
@@ -2733,6 +2801,14 @@ export interface LiveChartCoreProps {
    */
   windowBuffer?: number;
   /**
+   * Right-edge buffer in seconds, added past now on top of {@link windowBuffer}.
+   * Unlike the fraction, this duration does not shrink when the visible window
+   * is pinched. Negative values are treated as `0`. This reserves time, not a
+   * fixed pixel width; keep the total buffer below the zoomed window to keep
+   * recorded data visible. Default `0`.
+   */
+  windowBufferSeconds?: number;
+  /**
    * Override the engine's "now" (unix seconds). Pass the latest data timestamp to
    * treat the most recent point as the current time — combine with `windowBuffer={0}`
    * and `timeWindow = maxT - minT` to fill the canvas edge-to-edge with historical data.
@@ -2794,7 +2870,9 @@ export interface LiveChartCoreProps {
   /**
    * Selection dot drawn at the scrub intersection while scrubbing. `true` =
    * built-in dot, `false` = hidden, or pass `SelectionDotConfig` (`size`,
-   * `color`, `ring`, or a custom `component`).
+   * `color`, `ring`, or a custom `component`). With `scrub.freeCrosshair` it
+   * marks the crosshair intersection under the finger instead of the series
+   * value, in candle mode too.
    *
    * Defaults differ per chart: `LiveChart` shows it (`true`); `LiveChartSeries`
    * hides it (`false`) — with multiple lines the dot can only track the leading
@@ -2810,6 +2888,8 @@ export interface LiveChartCoreProps {
   /**
    * Called as the visible time window changes (throttled to ~1 Hz), with the
    * window's edges in unix seconds and whether the chart is at the live edge.
+   * Rapid changes are coalesced and the final settled range is delivered.
+   * A change that triggers onReachStart is reported immediately, before the paging callback.
    * Useful for paging data sources alongside `timeScroll` / `zoom`.
    *
    * @experimental
@@ -2818,7 +2898,9 @@ export interface LiveChartCoreProps {
   /**
    * Called once when the visible window's left edge comes within one
    * window-width of the earliest retained data — the cue to lazily load older
-   * history. Re-arms after the edge moves back out.
+   * history. The paging width excludes the future span added by `timeHorizon`.
+   * Multi-series paging starts with the first measured viewport containing retained samples.
+   * Re-arms after the edge moves back out.
    *
    * @experimental
    */
@@ -3143,11 +3225,15 @@ export interface LiveChartProps extends LiveChartCoreProps {
    * The returned tree is mounted as an RN sibling of the `<Canvas>` (like
    * `renderMarker` / `renderTooltip`), full-bleed with `pointerEvents="box-none"`
    * so empty areas still scrub while an interactive leaf can receive touches.
-   * Single-series only.
+   * It stays mounted during loading/empty states, with opacity following the
+   * chart's marker reveal. Also available on LiveChartSeries.
    */
   renderOverlay?: (ctx: ChartOverlayContext) => ReactElement | null | undefined;
   /**
-   * JS-thread callback while scrubbing; `null` when scrub ends. With
+   * JS-thread callback while scrubbing. Receives `null` when scrub ends.
+   * With `scrub.latch`, updates continue after release while the selection
+   * is visible. Hiding, dismissing or disabling it sends `null`.
+   * With `scrub.freeCrosshair`, the point still carries the series value. With
    * `scrub.markers` enabled, includes matching markers and also sends `null`
    * when a valid point becomes unavailable (for example an unpriced gap).
    */
@@ -3252,10 +3338,19 @@ export interface LiveChartSeriesProps extends LiveChartCoreProps {
   /**
    * Authoritative history start (Unix seconds). While following without a zoom
    * override, grows the window to keep this time at the left edge, including
-   * `windowBuffer` (must be < 1). Pan/zoom overrides remain usable; resetZoom()
+   * `windowBuffer` (must be in [0, 1)) and `windowBufferSeconds`.
+   * Pan/zoom overrides remain usable; resetZoom()
    * restores following. A non-finite or future start falls back to timeWindow.
    */
   historyStartTime?: number;
+  /**
+   * Reveal a future Unix-second timestamp while following live. Animate
+   * `progress` from 0 (normal viewport) to 1 (right edge at `at`) and back.
+   * The left edge follows its ordinary clock and the live tips stay at the
+   * data head. Pan, pinch, pause and return-to-live take precedence.
+   * To also expand Y on hold, use the same progress in `rangeAnimation.transform`.
+   */
+  timeHorizon?: { at: number; progress: SharedValue<number> };
   /**
    * Shared-range easing plus an optional reversible UI-thread presentation
    * transform. See {@link SeriesRangeAnimationConfig}; recorded values remain unchanged.
@@ -3269,6 +3364,8 @@ export interface LiveChartSeriesProps extends LiveChartCoreProps {
    * and mapping worklets to position React Native UI against this chart's resolved
    * plot bounds (including any axis or explicit inset). The tree mounts full-bleed
    * with `pointerEvents="box-none"`; return `null`/`undefined` for no overlay.
+   * It stays mounted during loading/empty states, with opacity following the
+   * chart's marker reveal.
    */
   renderOverlay?: (ctx: ChartOverlayContext) => ReactElement | null | undefined;
   /**

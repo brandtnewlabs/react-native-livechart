@@ -15,6 +15,8 @@ jest.mock("react-native-reanimated", () => ({
     get: updater,
     get value() { return updater(); },
   }),
+  // Keep the visibility worklet on the same runtime as the mutable engine doubles.
+  useAnimatedProps: (updater: () => object) => updater(),
   useAnimatedStyle: (updater: StyleWorklet) => {
     mockStyles.push(updater);
     return updater();

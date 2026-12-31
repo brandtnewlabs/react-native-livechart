@@ -178,6 +178,7 @@ export interface ResolvedAxisLabelConfig {
   color?: string;
   /** `"left"`/`"right"` pin to that edge; `"extrema"`(-`edge`) tracks the data point. */
   position: "left" | "right" | "extrema" | "extrema-edge";
+  collision?: AxisLabelConfig["collision"];
   /** undefined → the built-in default text size (11). */
   fontSize?: number;
   /** undefined → the platform `<Text>` default weight. */
@@ -253,6 +254,10 @@ export interface ResolvedScrubConfig {
   clampToPlot: boolean;
   /** Candle mode: quantize the scrub X to the hovered candle's center. */
   snapToCandles: boolean;
+  /** Hold the crosshair at its scrubbed time after the finger lifts. */
+  latch: boolean;
+  /** Free X/Y crosshair; null keeps the vertical-only crosshair. */
+  freeCrosshair: { formatTime: ((time: number) => string) | undefined } | null;
 }
 
 export interface ResolvedPerSeriesTooltipConfig {
@@ -320,6 +325,7 @@ export interface ResolvedAreaDotsConfig {
   /** undefined → derive a faint tint from the line/accent color at render time. */
   color: string | undefined;
   opacity: number;
+  fade: boolean;
 }
 
 export interface ResolvedPulseConfig {
@@ -1107,6 +1113,8 @@ const SCRUB_DEFAULTS: ResolvedScrubConfig = {
   hideOverlaysOnScrub: false,
   clampToPlot: false,
   snapToCandles: false,
+  latch: false,
+  freeCrosshair: null,
 };
 
 const PER_SERIES_TOOLTIP_DEFAULTS: ResolvedPerSeriesTooltipConfig = {
@@ -1196,6 +1204,16 @@ export function resolveScrub(
       0,
       resolved.crosshairFadeDistance,
     );
+    const freeCrosshair =
+      typeof prop === "object" ? prop.freeCrosshair : undefined;
+    resolved.freeCrosshair = freeCrosshair
+      ? {
+          formatTime:
+            typeof freeCrosshair === "object"
+              ? freeCrosshair.formatTime
+              : undefined,
+        }
+      : null;
   }
   return resolved;
 }
@@ -1330,6 +1348,7 @@ const AREA_DOTS_DEFAULTS: ResolvedAreaDotsConfig = {
   size: 1.6,
   color: undefined,
   opacity: 1,
+  fade: false,
 };
 
 /**

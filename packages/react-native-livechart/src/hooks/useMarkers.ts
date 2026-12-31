@@ -7,7 +7,7 @@ import {
   type SharedValue,
 } from "react-native-reanimated";
 import { runOnJS } from "react-native-worklets";
-import type { ChartEngineLayout } from "../core/useLiveChartEngine";
+import type { MarkerEngineLayout } from "../core/useLiveChartEngine";
 import type { ChartPadding } from "../draw/line";
 import { projectMarkers, type ProjectedMarker } from "../math/markers";
 import { nearestMarkerIndex } from "../math/markers";
@@ -43,7 +43,7 @@ const ANCHORED_CLUSTER: ResolvedMarkerCluster = {
  * drawn (stacked / collapsed) positions.
  */
 export function useMarkers(
-  engine: ChartEngineLayout,
+  engine: MarkerEngineLayout,
   padding: ChartPadding,
   markers: SharedValue<Marker[]>,
   active: boolean,
@@ -104,6 +104,9 @@ export function useMarkers(
         padLeft: padding.left,
         padRight: padding.right,
         timestamp: engine.timestamp.get(),
+        tipTime: engine.tipTime?.get(),
+        displaySeriesValues: engine.displaySeriesValues?.get(),
+        smoothRecordedTail: engine.smoothRecordedTail?.get(),
         displayWindow: engine.displayWindow.get(),
         displayMin: engine.displayMin.get(),
         displayMax: engine.displayMax.get(),
@@ -124,8 +127,8 @@ export function useMarkers(
     () => {
       if (!autoSleep || !autostart) return null;
       return [active, markers.get(), engine.canvasWidth.get(), engine.canvasHeight.get(),
-        engine.timestamp.get(), engine.displayWindow.get(), engine.displayMin.get(),
-        engine.displayMax.get(), seriesSV?.get(), lineData?.get(), isFrameLoopActive?.get()];
+        engine.timestamp.get(), engine.tipTime?.get(), engine.displayWindow.get(), engine.displayMin.get(),
+        engine.displayMax.get(), engine.displaySeriesValues?.get(), engine.smoothRecordedTail?.get(), seriesSV?.get(), lineData?.get(), isFrameLoopActive?.get()];
     },
     (inputs) => {
       if (inputs !== null) project();

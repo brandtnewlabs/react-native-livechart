@@ -143,3 +143,20 @@ it("leaves existing line and fill builders untouched on a threshold-only update"
     ["close"],
   ]);
 });
+
+it.each([true, false])("samples dot columns from the rendered curve, including after a gap (linear=%s)", (linear) => {
+  const { builder } = recorder();
+  const points = [0, 5, 2, 15, 3, 10, 258, 0, 260, 100, 262, 0];
+  const heights = new Array<number>(263).fill(200);
+  buildLineFillPaths(
+    builder, recorder().builder, undefined, points, [0, 3, 3, 6],
+    makeSplineScratch(), linear, 200, NaN, undefined, 0, 0, false,
+    { pitch: 1, heights },
+  );
+  expect(heights[10]).toBe(200); // The gap has no fill.
+  // At x=259.5 the rising segment is 75% complete. Its right tangent is
+  // zero at the peak, so the cubic is higher than the straight chord.
+  expect(heights[259]).toBeCloseTo(linear ? 75 : 89.0625);
+  expect(heights[260]).toBeCloseTo(heights[259]);
+  expect(heights[262]).toBe(200);
+});
