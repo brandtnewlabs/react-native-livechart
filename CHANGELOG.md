@@ -7,19 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0-rc.1] — 2026-12-31
+
+This release brings the Skia 3 preview up to date with LiveChart 4.34.0 (#466).
+Install it with `npm install react-native-livechart@next react-native-skia@3.9.1`.
+Stable 4.x stays on `latest` with Shopify Skia v2. When migrating from 4.x,
+[replace the Skia package and rebuild the native app](https://github.com/brandtnewlabs/react-native-livechart/blob/v5.0.0-rc.1/docs/installation.mdx).
+
 ### Added
 
-- Bring the stable 4.x changes through #464 to the Skia 3 branch. Both charts
-  support `windowBufferSeconds`, `ReferenceLine.offAxis` and
-  extrema label collision controls including background radius and padding.
-- `LiveChart` supports `areaDots.fade`, `scrub.freeCrosshair` and `scrub.latch`.
-  `LiveChartSeries.timeHorizon` reveals future time while scrubbing.
+- Both charts support `windowBufferSeconds`, `ReferenceLine.offAxis`, and
+  extrema label collision controls including background radius and padding (#464).
+- `LiveChart` supports `areaDots.fade`, `scrub.freeCrosshair`, and `scrub.latch`.
+- `LiveChartSeries.timeHorizon` reveals future time while scrubbing.
 
 ### Fixed
 
-- Keep marker sprite and transform counts aligned during redraws (#463).
-- Bring over the stable fixes for plot clipping, overlay visibility, static
-  charts, historical paging, range notifications and order badge taps.
+- Keep marker sprite and transform counts aligned during redraws to prevent a native crash (#463).
+- Correct plot clipping, overlay visibility, static chart rendering, historical paging,
+  range notifications, and order badge taps.
+
+### Known issues
+
+- The multi-series scrub timestamp can cover a custom off-axis reference badge (#468).
+- Rapid changes to the historical viewport can draw a vertical stroke at the line's right edge (#469).
 
 ## [5.0.0-rc.0] — 2026-11-04
 
@@ -1983,6 +1994,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[5.0.0-rc.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.1
 [5.0.0-rc.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v5.0.0-rc.0
 [4.30.2]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.30.2
 [4.30.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.30.1

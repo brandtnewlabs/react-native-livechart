@@ -1,10 +1,10 @@
 # LiveChart 5 release preparation
 
-## Release and support policy — November 4, 2026
+## Release and support policy — December 31, 2026
 
-Release **5.0.0-rc.0** under **`next`**, using `react-native-skia@^3.9.1`,
+**5.0.0-rc.1** ships under **`next`** with `react-native-skia@^3.9.1`,
 React 19+ and React Native 0.79+. The example pins Skia 3.9.1.
-The RC is published under `next`; npm `latest` remains **4.30.2**.
+Stable **4.34.0** remains on **`latest`**.
 
 Maintain two LiveChart majors under the existing npm package name:
 
@@ -13,20 +13,23 @@ Maintain two LiveChart majors under the existing npm package name:
 | 4.x | `@shopify/react-native-skia` v2 | Compatible bug fixes and maintenance |
 | 5.x | `react-native-skia@^3.9.1` | New renderer release line |
 
-`v4.30.2` (`367ed166`) is merged into the 5.x candidate. This includes
-`loading.freezeAfterMs`, badge padding alignment, viewport price ranges and
-recorded endpoints, price scrolling/reset-view, snap/framing/indicator fixes,
-and display-frame dot pulses. A token-level comparison confirms that the
-public index and types match 4.30.2 after normalizing the renderer import.
-Runtime differences are limited to the new Canvas options, GPU atlas snapshots,
-and the retained reference-tag dependency optimization.
+PR #466 brought the 5.x library source and tests up to date with 4.34.0.
+Run the [parity check](../scripts/skia3/README.md) against `origin/main`
+before each new candidate. Keep the renderer-specific changes on
+`codex/skia-3-release-preparation`. The [4.x README](https://github.com/brandtnewlabs/react-native-livechart/blob/v4.34.0/README.md)
+covers the Shopify renderer.
 
-The local **`codex/maintenance-v4`** branch points to `v4.30.2` and retains the
-Shopify peer. PR #430 merged the 5.x work into **`codex/skia-3-release-preparation`**; stable
-`main` is not replaced by this preparation. Keep compatible engine and interaction
-fixes aligned between the branches. Validate renderer changes independently.
-The existing [4.x README](https://github.com/brandtnewlabs/react-native-livechart/blob/v4.30.2/README.md)
-preserves installation instructions and API documentation for Shopify apps.
+### RC.1 native checks
+
+All 40 demos and six showcases rendered in Release builds at `daf1977` on
+the iOS 26.5 simulator (Metal) and Android 17 emulator (software Vulkan,
+16 KB pages). Both passed the extrema label and marker stress checks,
+pan and reset gestures, font checks, GPU snapshots and drawing replay.
+The Android checks also covered switching between TextureView and SurfaceView.
+Physical-device performance remains unverified for this candidate.
+
+Two visual issues remain open, [scrub label overlap](https://github.com/brandtnewlabs/react-native-livechart/issues/468)
+and [a vertical stroke during fast panning](https://github.com/brandtnewlabs/react-native-livechart/issues/469).
 
 Each artifact imports one renderer namespace and declares its matching peer.
 Do not install both Skia names in one app: they register the same native module.
@@ -40,10 +43,10 @@ and packed-consumer/native checks before widening the peer range.
 
 1. Publish the prepared RC explicitly with `npm run publish:lib:next` only when
    publication is requested. The prepublish guard requires the configured tag,
-   and rejects default `latest` and other mismatched tags. Keep **4.30.2 on
+   and rejects default `latest` and other mismatched tags. Keep **4.x on
    `latest`** throughout the RC period. Install 4.x with `@4`, the published RC
    with `@next`, or the prepared tarball before publication.
-2. For the RC, push the release commit and `v5.0.0-rc.0` tag from the candidate
+2. For the RC, push the release commit and `v5.0.0-rc.1` tag from the candidate
    branch and create a GitHub **prerelease**, without marking it Latest.
    Run the scoped npm publish dry-run before publishing. Do not merge v5 into
    stable `main` during this preparation.
@@ -56,6 +59,8 @@ and packed-consumer/native checks before widening the peer range.
    Until promotion, 4.x maintenance can continue on `latest`. Every publication
    needs its changelog, version tag and GitHub Release.
 
+## Historical verification for 5.0.0-rc.0 — November 4, 2026
+
 ### Performance evidence
 
 The [Shopify comparison](performance-shopify-vs-skia-3.9.1-iphone.md) and
@@ -67,7 +72,7 @@ whole-workload gap versus Shopify was 5.3%, concentrated in the scrub-heavy
 phase. The post-scrub period includes visibility toggles and is not a pure idle
 benchmark. No delivered-FPS ranking was established.
 
-### Current package verification
+### RC.0 package verification
 
 Release checks and the final tarball are recorded under
 `.agent-device/release-5-rc0-20261104/`. The source ships with declarations,
