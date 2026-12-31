@@ -3,6 +3,7 @@ import { MAX_MULTI_SERIES } from "../constants";
 import type { ResolvedPerSeriesTooltipConfig } from "../core/resolveConfig";
 import { type ChartPadding } from "../draw/line";
 import { measureFontTextWidth } from "../lib/measureFontTextWidth";
+import type { TagRect } from "../math/referenceTagStack";
 import { interpolateAtTime } from "../math/interpolate";
 import type { ScrubSeriesValue, SeriesConfig } from "../types";
 import {
@@ -122,6 +123,7 @@ export function computePerSeriesTooltipLayout(
   formatTime: (time: number) => string,
   font: SkFont,
   config: ResolvedPerSeriesTooltipConfig,
+  pinnedBounds?: TagRect[],
 ): TooltipLayout {
   "worklet";
   const pinned = !scrubActive && config.alwaysShow;
@@ -248,7 +250,23 @@ export function computePerSeriesTooltipLayout(
       plotLeft + TOOLTIP_EDGE_GAP,
       plotRight - TOOLTIP_EDGE_GAP - timeW,
     );
-    const timeY = plotTop + TOOLTIP_TOP_GAP;
+    // A shifted row can meet another badge. Scan again after each move so
+    // order does not matter, and keep the original row if no lower row fits.
+    const top = plotTop + TOOLTIP_TOP_GAP;
+    let timeY = top;
+    if (pinnedBounds) {
+      for (let pass = 0; pass < pinnedBounds.length; pass++) {
+        const previous = timeY;
+        for (const rect of pinnedBounds) {
+          if (timeX < rect.x + rect.w && timeX + timeW > rect.x &&
+              timeY < rect.y + rect.h && timeY + timeH > rect.y) {
+            timeY = rect.y + rect.h + TOOLTIP_STACK_GAP;
+          }
+        }
+        if (timeY === previous) break;
+      }
+      if (timeY + timeH > plotBottom) timeY = top;
+    }
     timePill = {
       x: timeX,
       y: timeY,
