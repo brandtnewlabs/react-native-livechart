@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.34.1] — 2026-12-31
+
 ### Fixed
 
 - Prevent a vertical stroke at the right edge of `LiveChart` during rapid
@@ -2016,6 +2018,7 @@ Initial public release.
   compiles it with your own Reanimated/Worklets version. `dist/` contains only `.d.ts`
   declarations — there is no precompiled runtime `dist/*.js`.
 
+[4.34.1]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.34.1
 [4.34.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.34.0
 [4.33.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.33.0
 [4.32.0]: https://github.com/brandtnewlabs/react-native-livechart/releases/tag/v4.32.0
